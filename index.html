@@ -191,6 +191,24 @@
   }
   .ai-panel-text { color: #CBD5E1; font-size: 13px; text-align: center; max-width: 260px; }
 
+  .answer-timer {
+    display: inline-flex; align-items: center; gap: 10px; padding: 10px 20px;
+    background: rgba(30,41,59,0.7); border: 1px solid rgba(148,163,184,0.25);
+    border-radius: 40px; font-family: 'JetBrains Mono', monospace, monospace;
+    font-size: 20px; font-weight: 700; color: #94A3B8; margin: 16px auto; transition: 0.3s;
+  }
+  .answer-timer.hidden-timer { display: none; }
+  .answer-timer .timer-label { font-size: 11px; font-weight: 600; letter-spacing: 0.5px; color: #64748B; text-transform: uppercase; font-family: inherit; }
+  .answer-timer.warning {
+    background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.5); color: #F87171;
+    animation: timer-pulse 1s ease-in-out infinite;
+  }
+  .answer-timer.warning .timer-label { color: #F87171; }
+  @keyframes timer-pulse {
+    0%, 100% { box-shadow: 0 0 0 rgba(239,68,68,0.4); }
+    50% { box-shadow: 0 0 20px rgba(239,68,68,0.5); }
+  }
+
   .reminder-strip {
     background: rgba(30,41,59,0.6); border: 1px solid rgba(148,163,184,0.2);
     border-radius: 14px; padding: 14px 18px; margin: 20px 0;
@@ -240,8 +258,8 @@
 
 <div class="container">
   <div class="brand-header">
-    <div class="brand-logo">SERIGOR<span>.AI</span></div>
-    <div class="brand-subtitle">Enterprise Candidate Screening</div>
+    <div class="brand-logo">SERIGOR AI <span>INTERVIEWER</span></div>
+    <div class="brand-subtitle">AI Candidate Screening</div>
   </div>
 
   <!-- STEP 1: RECRUITER FILLS ROLE DETAILS -->
@@ -373,6 +391,11 @@
       </div>
     </div>
 
+    <div class="answer-timer hidden-timer" id="answer-timer">
+      <span class="timer-label">Time to answer</span>
+      <span id="answer-timer-display">3:00</span>
+    </div>
+
     <div class="reminder-strip">
       <div class="reminder-strip-header" id="reminder-toggle" onclick="toggleReminderStrip()">
         &#128221; Quick Reminder — Do's &amp; Don'ts
@@ -392,7 +415,8 @@
     </div>
 
     <div id="warning-banner" class="hidden warning-banner-focus" style="max-width:480px; margin: 0 auto 16px;"></div>
-    <button id="end-interview-btn" onclick="manualEndInterview()" style="max-width:320px;">End Interview &amp; Submit Recording</button>
+    <button id="end-interview-btn" onclick="manualEndInterview()" style="max-width:320px;" disabled>Please Start the Interview First</button>
+    <div id="end-btn-hint" style="font-size:12px; color:#64748B; margin-top:6px;">This unlocks once your interview actually begins.</div>
     <div id="upload-status" style="font-size:13px; margin-top:10px;"></div>
   </div>
 </div>
@@ -952,6 +976,7 @@ function launchInterviewEnvironment() {
       mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunks.push(e.data); };
       mediaRecorder.onstop = () => { uploadVideoAssetToDrive(); };
       mediaRecorder.start(1000);
+      setupAnswerTimerVoiceDetection(stream);
       initializeAssessmentWidgets();
     })
     .catch(err => {
@@ -1013,6 +1038,15 @@ function initializeAssessmentWidgets() {
   window.addEventListener("message", function (event) {
     if (event.data && event.data.type === "elevenlabs-convai-call-ended") {
       if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+    }
+    // Best-effort: any other elevenlabs-convai message (call connected, agent
+    // response, etc.) is treated as evidence the call is genuinely underway.
+    // Not a confirmed official event name — voice detection above is the
+    // primary, reliable trigger; this just unlocks slightly faster if it fires.
+    if (event.data && typeof event.data.type === "string" &&
+        event.data.type.indexOf("elevenlabs-convai") === 0 &&
+        event.data.type !== "elevenlabs-convai-call-ended") {
+      markInterviewStarted();
     }
   });
 }
@@ -1079,6 +1113,103 @@ function flagViolation(eventType, details) {
       details: details
     })
   }).catch(err => console.warn("Violation log failed to send:", err));
+}
+
+// ---------------------------------------------------------
+// PER-ANSWER TIMER + INTERVIEW-STARTED UNLOCK
+// Both driven by voice activity on the candidate's own mic —
+// we don't have a confirmed way to hook ElevenLabs' internal
+// "AI asked a question" event, so a real signal we DO have
+// (the candidate actually speaking) is used as the proxy for
+// "the interview has begun" and "a new answer has started."
+// Honest limitation: a long thinking pause (3s+) mid-answer
+// will be treated as the answer ending, and the next words
+// will restart the timer fresh — an approximation, not exact.
+// ---------------------------------------------------------
+let interviewHasStarted = false;
+let answerTimerInterval = null;
+let answerTimerRemaining = 180; // 3:00
+let lastSpeechState = false;
+let silenceSince = null;
+const SILENCE_RESET_THRESHOLD_MS = 3000;
+const VOLUME_THRESHOLD = 12; // tuned for typical mic input; adjust if it feels too sensitive or not sensitive enough
+
+function setupAnswerTimerVoiceDetection(stream) {
+  try {
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const source = audioCtx.createMediaStreamSource(stream);
+    const analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 512;
+    source.connect(analyser); // measuring only — never connected to destination, so no echo/playback
+
+    const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+    setInterval(() => {
+      analyser.getByteTimeDomainData(dataArray);
+      let sumSquares = 0;
+      for (let i = 0; i < dataArray.length; i++) {
+        const normalized = (dataArray[i] - 128) / 128;
+        sumSquares += normalized * normalized;
+      }
+      const rms = Math.sqrt(sumSquares / dataArray.length) * 100;
+      const isSpeakingNow = rms > VOLUME_THRESHOLD;
+
+      if (isSpeakingNow) {
+        if (!lastSpeechState) {
+          const wasSilentLongEnough = !silenceSince || (Date.now() - silenceSince) > SILENCE_RESET_THRESHOLD_MS;
+          if (wasSilentLongEnough) startOrResetAnswerTimer();
+          markInterviewStarted();
+        }
+        silenceSince = null;
+      } else {
+        if (lastSpeechState) silenceSince = Date.now();
+      }
+      lastSpeechState = isSpeakingNow;
+    }, 150);
+  } catch (err) {
+    console.warn("Voice activity detection unavailable — answer timer and auto-unlock won't function:", err);
+  }
+
+  // Safety net: if voice detection somehow never fires (unsupported browser API,
+  // candidate stays silent, etc.), don't leave the candidate permanently stuck
+  // unable to end the interview. Force-unlock after 90 seconds regardless.
+  setTimeout(() => { markInterviewStarted(); }, 90000);
+}
+
+function startOrResetAnswerTimer() {
+  answerTimerRemaining = 180;
+  const timerEl = document.getElementById("answer-timer");
+  timerEl.classList.remove("hidden-timer");
+  timerEl.classList.remove("warning");
+  updateAnswerTimerDisplay();
+
+  if (answerTimerInterval) clearInterval(answerTimerInterval);
+  answerTimerInterval = setInterval(() => {
+    answerTimerRemaining--;
+    if (answerTimerRemaining <= 30 && answerTimerRemaining > 0) {
+      timerEl.classList.add("warning");
+    }
+    if (answerTimerRemaining <= 0) {
+      answerTimerRemaining = 0;
+      clearInterval(answerTimerInterval);
+    }
+    updateAnswerTimerDisplay();
+  }, 1000);
+}
+
+function updateAnswerTimerDisplay() {
+  const mins = Math.floor(answerTimerRemaining / 60);
+  const secs = answerTimerRemaining % 60;
+  document.getElementById("answer-timer-display").textContent = mins + ":" + String(secs).padStart(2, "0");
+}
+
+function markInterviewStarted() {
+  if (interviewHasStarted) return;
+  interviewHasStarted = true;
+  const btn = document.getElementById("end-interview-btn");
+  btn.disabled = false;
+  btn.textContent = "End Interview & Submit Recording";
+  document.getElementById("end-btn-hint").style.display = "none";
 }
 
 // ---------------------------------------------------------
