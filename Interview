@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Serigor AI Interviewer</title>
+<style>
+  :root {
+    --serigor-primary: #0F172A;
+    --serigor-accent: #2563EB;
+    --serigor-accent-hover: #1D4ED8;
+    --serigor-bg: #F8FAFC;
+    --serigor-text: #334155;
+    --serigor-card-bg: #FFFFFF;
+  }
+  body {
+    font-family: 'Inter', system-ui, sans-serif;
+    background-color: var(--serigor-bg);
+    margin: 0;
+    padding: 40px;
+    display: flex;
+    justify-content: center;
+    color: var(--serigor-text);
+  }
+  .container {
+    background: var(--serigor-card-bg);
+    padding: 40px;
+    border-radius: 16px;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+    width: 100%;
+    max-width: 700px;
+    border-top: 5px solid var(--serigor-accent);
+  }
+  .brand-header { text-align: center; margin-bottom: 30px; }
+  .brand-logo { font-size: 28px; font-weight: 800; color: var(--serigor-primary); letter-spacing: -0.5px; }
+  .brand-logo span { color: var(--serigor-accent); }
+  .brand-subtitle { font-size: 14px; color: #64748B; margin-top: 5px; text-transform: uppercase; letter-spacing: 1px; }
+  h2 { color: var(--serigor-primary); margin-top: 0; font-size: 22px; text-align: center; }
+  label { font-weight: 600; display: block; margin: 20px 0 6px; color: var(--serigor-primary); font-size: 14px; }
+  input, textarea {
+    width: 100%; padding: 12px; border: 1px solid #E2E8F0; border-radius: 8px;
+    box-sizing: border-box; font-size: 14px; background: #F8FAFC; transition: 0.2s;
+    font-family: inherit;
+  }
+  input:focus, textarea:focus {
+    outline: none; border-color: var(--serigor-accent); background: #FFF;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+  }
+  textarea { height: 100px; resize: vertical; }
+  button {
+    background: var(--serigor-accent); color: white; border: none; padding: 14px 20px;
+    border-radius: 8px; font-weight: 600; cursor: pointer; width: 100%; margin-top: 24px;
+    font-size: 15px; transition: 0.2s;
+  }
+  button.secondary { background: #64748B; }
+  button.secondary:hover:not(:disabled) { background: #475569; }
+  button:disabled { opacity: 0.6; cursor: not-allowed; }
+  button:hover:not(:disabled) { background: var(--serigor-accent-hover); }
+  .result-box {
+    background: #F0FDF4; border: 1px solid #BBF7D0; padding: 20px; border-radius: 8px;
+    margin-top: 25px; word-break: break-all; display: none;
+  }
+  .error-box {
+    background: #FEF2F2; border: 1px solid #FECACA; color: #B91C1C; padding: 14px 16px;
+    border-radius: 8px; margin-top: 16px; font-size: 14px; display: none;
+  }
+  .info-box {
+    background: #EFF6FF; border: 1px solid #BFDBFE; color: #1D4ED8; padding: 10px 14px;
+    border-radius: 8px; margin-top: 16px; font-size: 13px; display: none;
+  }
+  .hint { font-size: 12px; color: #94A3B8; margin-top: 4px; }
+  .hidden { display: none !important; }
+  #webcam-feed {
+    width: 240px; height: 180px; border-radius: 12px; border: 4px solid var(--serigor-accent);
+    background: #000; margin: 20px auto; display: block; transform: scaleX(-1);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  }
+  .status-badge {
+    display: inline-block; padding: 6px 12px; background: #FEE2E2; color: #EF4444;
+    border-radius: 20px; font-size: 12px; font-weight: 700; margin-bottom: 15px;
+    text-transform: uppercase;
+  }
+  .copy-btn { display: inline-block; width: auto; margin: 0 0 0 8px; padding: 2px 10px; font-size: 12px; }
+  .question-row {
+    display: flex; align-items: flex-start; gap: 10px; background: #F8FAFC; border: 1px solid #E2E8F0;
+    border-radius: 8px; padding: 10px 12px; margin-bottom: 8px;
+  }
+  .question-row textarea {
+    border: none; background: transparent; padding: 4px; margin: 0; flex: 1; resize: none;
+    overflow: hidden; height: auto; min-height: 24px; line-height: 1.5;
+  }
+  .question-row textarea:focus { box-shadow: none; }
+  .question-row button {
+    width: auto; margin: 0; padding: 4px 10px; background: #FEE2E2; color: #B91C1C; font-size: 12px;
+    flex-shrink: 0;
+  }
+  .question-row button:hover { background: #FECACA; }
+  .rules-list { text-align: left; max-width: 480px; margin: 20px auto; font-size: 14px; line-height: 1.9; color: #334155; }
+  .rules-list li { margin-bottom: 6px; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .chip {
+    padding: 8px 14px; border-radius: 20px; border: 1px solid #E2E8F0; background: #F8FAFC;
+    font-size: 13px; font-weight: 600; color: #475569; cursor: pointer; transition: 0.15s;
+    user-select: none;
+  }
+  .chip:hover { border-color: var(--serigor-accent); }
+  .chip.selected {
+    background: var(--serigor-accent); border-color: var(--serigor-accent); color: white;
+  }
+  .file-drop-zone {
+    border: 2px dashed #CBD5E1; border-radius: 8px; padding: 14px; text-align: center;
+    font-size: 13px; color: #64748B; margin-top: 6px; transition: 0.15s; cursor: pointer;
+    background: #F8FAFC;
+  }
+  .file-drop-zone.dragover { border-color: var(--serigor-accent); background: #EFF6FF; color: var(--serigor-accent); }
+  .file-drop-zone label { display: inline; margin: 0; font-weight: 600; color: var(--serigor-accent); cursor: pointer; text-decoration: underline; }
+  .file-drop-zone input[type="file"] { display: none; }
+  .file-status { font-size: 12px; margin-top: 4px; min-height: 16px; }
+  .file-status.success { color: #166534; }
+  .file-status.error { color: #B91C1C; }
+
+  /* ===== FOCUS MODE: richer dark theme for candidate-facing screens ===== */
+  .container.focus-mode {
+    max-width: 920px;
+    background: linear-gradient(180deg, #0F172A 0%, #0B1220 100%);
+    border-top: none;
+    box-shadow: 0 25px 60px -15px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.05);
+    color: #E2E8F0;
+  }
+  .focus-mode .brand-logo { color: #F1F5F9; }
+  .focus-mode .brand-subtitle { color: #64748B; }
+  .focus-mode h2 { color: #F1F5F9; }
+  .focus-mode p { color: #94A3B8; }
+
+  .interview-hero {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin: 28px 0;
+  }
+  @media (max-width: 720px) {
+    .interview-hero { grid-template-columns: 1fr; }
+  }
+  .hero-panel {
+    background: linear-gradient(160deg, rgba(37,99,235,0.12), rgba(15,23,42,0.4));
+    border: 1px solid rgba(148,163,184,0.15);
+    border-radius: 20px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero-panel::before {
+    content: "";
+    position: absolute; inset: 0;
+    background: radial-gradient(circle at 30% 20%, rgba(37,99,235,0.15), transparent 60%);
+    pointer-events: none;
+  }
+  .hero-panel-label {
+    font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
+    color: #60A5FA; margin-bottom: 14px; position: relative;
+  }
+  #webcam-feed {
+    width: 100%; max-width: 360px; height: 270px; border-radius: 16px;
+    border: 3px solid #2563EB; background: #000; display: block; transform: scaleX(-1);
+    box-shadow: 0 0 0 4px rgba(37,99,235,0.15), 0 10px 30px rgba(0,0,0,0.4);
+    position: relative;
+  }
+  .ai-panel-inner {
+    width: 100%; min-height: 270px; border-radius: 16px;
+    background: linear-gradient(160deg, #1E293B, #0F172A);
+    border: 3px solid #FCD34D;
+    box-shadow: 0 0 0 4px rgba(252,211,77,0.12), 0 10px 30px rgba(0,0,0,0.4);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    position: relative; padding: 20px;
+  }
+  .ai-panel-icon {
+    width: 72px; height: 72px; border-radius: 50%;
+    background: #000000;
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 14px;
+    box-shadow: 0 0 0 6px rgba(0,0,0,0.15), 0 8px 24px rgba(0,0,0,0.5);
+    animation: pulse-glow 2.5s ease-in-out infinite;
+  }
+  .ai-panel-icon svg { width: 30px; height: 30px; }
+  @keyframes pulse-glow {
+    0%, 100% { box-shadow: 0 0 0 6px rgba(0,0,0,0.15), 0 8px 24px rgba(0,0,0,0.4); }
+    50% { box-shadow: 0 0 0 10px rgba(0,0,0,0.25), 0 8px 28px rgba(0,0,0,0.6); }
+  }
+  .ai-panel-text { color: #CBD5E1; font-size: 13px; text-align: center; max-width: 260px; }
+
+  .answer-timer {
+    display: inline-flex; align-items: center; gap: 10px; padding: 10px 20px;
+    background: rgba(30,41,59,0.7); border: 1px solid rgba(148,163,184,0.25);
+    border-radius: 40px; font-family: 'JetBrains Mono', monospace, monospace;
+    font-size: 20px; font-weight: 700; color: #94A3B8; margin: 16px auto; transition: 0.3s;
+  }
+  .answer-timer.hidden-timer { display: none; }
+  .answer-timer .timer-label { font-size: 11px; font-weight: 600; letter-spacing: 0.5px; color: #64748B; text-transform: uppercase; font-family: inherit; }
+  .answer-timer.warning {
+    background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.5); color: #F87171;
+    animation: timer-pulse 1s ease-in-out infinite;
+  }
+  .answer-timer.warning .timer-label { color: #F87171; }
+  @keyframes timer-pulse {
+    0%, 100% { box-shadow: 0 0 0 rgba(239,68,68,0.4); }
+    50% { box-shadow: 0 0 20px rgba(239,68,68,0.5); }
+  }
+
+  .reminder-strip {
+    background: rgba(30,41,59,0.6); border: 1px solid rgba(148,163,184,0.2);
+    border-radius: 14px; padding: 14px 18px; margin: 20px 0;
+  }
+  .reminder-strip-header {
+    display: flex; align-items: center; gap: 8px; cursor: pointer;
+    font-size: 13px; font-weight: 700; color: #E2E8F0; user-select: none;
+  }
+  .reminder-strip-header .chevron { transition: transform 0.2s; margin-left: auto; color: #64748B; }
+  .reminder-strip-header.expanded .chevron { transform: rotate(180deg); }
+  .reminder-strip-body {
+    display: none; margin-top: 12px; font-size: 12.5px; color: #94A3B8; line-height: 1.8;
+  }
+  .reminder-strip-body.expanded { display: block; }
+  .reminder-strip-body ul { margin: 0; padding-left: 18px; }
+  .reminder-strip-body li { margin-bottom: 4px; }
+
+  .live-badge-focus {
+    display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px;
+    background: rgba(239,68,68,0.12); color: #F87171; border: 1px solid rgba(239,68,68,0.3);
+    border-radius: 24px; font-size: 12px; font-weight: 700; letter-spacing: 0.5px;
+  }
+  .live-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: #EF4444;
+    animation: blink-dot 1.4s ease-in-out infinite;
+  }
+  @keyframes blink-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  .focus-mode #end-interview-btn {
+    background: linear-gradient(135deg, #DC2626, #B91C1C);
+    box-shadow: 0 8px 20px rgba(220,38,38,0.3);
+  }
+  .focus-mode #upload-status { color: #94A3B8; }
+  .focus-mode .warning-banner-focus {
+    background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.35);
+    color: #FCD34D; border-radius: 10px; padding: 12px 16px; font-weight: 600; font-size: 14px;
+  }
+  .spinner {
+    display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.4);
+    border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; margin-right: 8px;
+    vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+
+  select { width:100%; padding:12px; border:1px solid #E2E8F0; border-radius:8px; box-sizing:border-box; font-size:14px; background:#F8FAFC; font-family:inherit; color:#334155; }
+  select:focus { outline:none; border-color:var(--serigor-accent); background:#FFF; box-shadow:0 0 0 3px rgba(37,99,235,0.1); }
+  .role-chip { display:inline-block; margin:0 auto 14px; padding:6px 14px; border-radius:20px; background:rgba(96,165,250,0.12); border:1px solid rgba(96,165,250,0.35); color:#93C5FD; font-size:12px; font-weight:700; letter-spacing:0.5px; }
+  .role-link-row { border:1px solid #E2E8F0; border-radius:10px; padding:12px 14px; margin-top:10px; background:#F8FAFC; }
+  .role-link-title { font-weight:700; color:#0F172A; font-size:14px; }
+  .role-link-warn { color:#B45309; font-weight:600; font-size:12px; }
+  .role-link-url { font-size:12px; color:#2563EB; word-break:break-all; margin:4px 0 8px; font-family:monospace; }
+  .role-link-row .copy-btn { margin:0; }
+  .section-divider { border:none; border-top:1px solid #E2E8F0; margin:32px 0 8px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="brand-header">
+    <div class="brand-logo">SERIGOR AI <span>INTERVIEWER</span></div>
+    <div class="brand-subtitle">AI Candidate Screening</div>
+  </div>
+
+  <!-- ===================== RECRUITER VIEW (no ?role= in the link) ===================== -->
+  <div id="recruiter-view">
+    <h2>Generate Candidate Access</h2>
+    <p style="font-size:13px; color:#64748B; text-align:center;">Pick the job, enter the candidate, and get a one-time password. Every candidate for the same job uses the same link.</p>
+
+    <label>Job Role</label>
+    <select id="role-select"></select>
+
+    <label>Candidate Full Name</label>
+    <input type="text" id="cand-name" placeholder="e.g. Priya Sharma">
+
+    <label>Candidate Email (optional)</label>
+    <input type="email" id="cand-email" placeholder="candidate@email.com">
+
+    <label>Your Email (for completion notifications)</label>
+    <input type="email" id="rec-email" placeholder="you@serigor.com">
+
+    <button id="generate-btn" onclick="generateAccess()">Generate Access Password</button>
+    <div id="generate-error" class="error-box"></div>
+
+    <div id="output-credentials" class="result-box">
+      <strong style="color:#166534;">&#10004; Access Created</strong><br><br>
+      <strong>Role:</strong> <span id="out-role"></span><br><br>
+      <strong>Interview Link:</strong> <span id="out-link" style="color:var(--serigor-accent); font-weight:500;"></span>
+      <button class="copy-btn" onclick="copyText('out-link')">Copy</button><br><br>
+      <strong>Access Password:</strong> <span id="out-pass" style="color:#B91C1C; font-family:monospace; font-size:16px; font-weight:700;"></span>
+      <button class="copy-btn" onclick="copyText('out-pass')">Copy</button>
+      <div class="hint" style="margin-top:12px;">Send the link and the password to the candidate. The password is unique to them and works once.</div>
+    </div>
+
+    <hr class="section-divider">
+    <h2 style="font-size:17px; margin-top:20px;">Your Permanent Job Links</h2>
+    <div id="role-links"></div>
+  </div>
+
+  <!-- ===================== CANDIDATE: PASSWORD + CONSENT ===================== -->
+  <div id="candidate-auth-view" class="hidden" style="text-align:center;">
+    <div id="role-chip" class="role-chip"></div>
+    <h2>Identity &amp; Credentials Verification</h2>
+    <p style="font-size:14px;">Enter the access password sent to you to begin your assessment.</p>
+    <input type="text" id="access-password" placeholder="Format: INT-XXXXXX" style="text-align:center; max-width:320px; font-size:16px; margin:20px 0;"><br>
+    <label style="font-weight:400; display:flex; align-items:flex-start; gap:8px; max-width:400px; margin:16px auto; text-align:left; font-size:13px; color:#94A3B8;">
+      <input type="checkbox" id="consent-checkbox" style="width:auto; margin-top:2px;">
+      I consent to this session recording my webcam, microphone, and screen activity, and to that recording and activity log being shared with the hiring company.
+    </label>
+    <button id="verify-btn" onclick="verifyAndProceed()" style="max-width:260px;">Verify Identity &amp; Continue</button>
+    <div id="auth-error" class="error-box"></div>
+  </div>
+
+  <!-- ===================== CANDIDATE: DO'S AND DON'TS ===================== -->
+  <div id="rules-view" class="hidden">
+    <h2>Before You Begin</h2>
+    <ul class="rules-list" style="color:#CBD5E1;">
+      <li>Answer honestly — if you don't know something, simply say so. That's a completely fine answer.</li>
+      <li>Ground your answers in real examples from your own experience, not textbook definitions.</li>
+      <li>Keep answers short and to the point — real specifics beat long explanations.</li>
+      <li>Don't switch tabs or leave this window — your activity is being monitored and logged.</li>
+      <li>Sit in a well-lit space, facing your camera, so you're clearly visible throughout.</li>
+      <li>Don't use AI tools, browser extensions, or a second device during this assessment.</li>
+      <li>This session is video and audio recorded and proctored end to end.</li>
+      <li>Repeated flagged activity will be visibly logged and shared with the hiring team.</li>
+    </ul>
+    <button onclick="launchInterview()">I Understand — Start Interview</button>
+  </div>
+
+  <!-- ===================== CANDIDATE: LIVE INTERVIEW ===================== -->
+  <div id="interview-active-view" class="hidden" style="text-align:center;">
+    <div class="live-badge-focus"><span class="live-dot"></span> LIVE PROCTORING ACTIVATED</div>
+    <h2 style="margin-top:16px;">Interview System Active</h2>
+    <p style="font-size:14px; max-width:520px; margin:0 auto;">
+      Click the <strong>call button in the bottom-right corner</strong> of your screen to begin speaking with the AI interviewer.
+    </p>
+
+    <div class="interview-hero">
+      <div class="hero-panel">
+        <div class="hero-panel-label">You</div>
+        <video id="webcam-feed" autoplay playsinline muted></video>
+      </div>
+      <div class="hero-panel">
+        <div class="hero-panel-label">AI Interviewer</div>
+        <div class="ai-panel-inner">
+          <div class="ai-panel-icon">
+            <svg viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg">
+              <path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.24.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>
+            </svg>
+          </div>
+          <div class="ai-panel-text">Your AI interviewer is in the call window at the bottom-right of your screen. Click its call button to start, then speak naturally.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="answer-timer hidden-timer" id="answer-timer">
+      <span class="timer-label">Time to answer</span>
+      <span id="answer-timer-display">3:00</span>
+    </div>
+
+    <div class="reminder-strip">
+      <div class="reminder-strip-header" id="reminder-toggle" onclick="toggleReminderStrip()">
+        &#128221; Quick Reminder — Do's &amp; Don'ts
+        <span class="chevron">&#9660;</span>
+      </div>
+      <div class="reminder-strip-body" id="reminder-body">
+        <ul>
+          <li>If you don't know something, just say so — that's a fine answer.</li>
+          <li>Use real examples from your own experience, not textbook definitions.</li>
+          <li>Keep answers short and specific.</li>
+          <li>Don't switch tabs, exit fullscreen, or leave the camera frame.</li>
+          <li>Stay in a well-lit space, facing the camera.</li>
+          <li>No AI tools, browser extensions, or second devices.</li>
+          <li>This session is fully recorded and proctored.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div id="warning-banner" class="hidden warning-banner-focus" style="max-width:480px; margin:0 auto 16px;"></div>
+    <button id="end-interview-btn" onclick="manualEndInterview()" style="max-width:320px;" disabled>Please Start the Interview First</button>
+    <div id="end-btn-hint" style="font-size:12px; color:#64748B; margin-top:6px;">This unlocks once your interview actually begins.</div>
+    <div id="upload-status" style="font-size:13px; margin-top:10px;"></div>
+  </div>
+</div>
+
+<script>
+function toggleReminderStrip() {
+  document.getElementById("reminder-toggle").classList.toggle("expanded");
+  document.getElementById("reminder-body").classList.toggle("expanded");
+}
+</script>
+
+<script>
+// =========================================================
+// CONFIG
+// =========================================================
+const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyM9uWIB5XwQJ320ghkPKkPxaWxTzhL9yEspyD1kg6_-HT2hIPDsexYQjY7XVrEPabs/exec";
+
+// ---------------------------------------------------------
+// >>> Your job roles (edit here to add/rename a role) <<<
+//   key      -> becomes that role's link:  interview.html?role=KEY
+//               (use only lowercase letters, numbers and hyphens)
+//   label    -> the job title shown to you and to the candidate
+//   agentId  -> that job's ElevenLabs agent ID
+// ---------------------------------------------------------
+const ROLES = {
+  "forward-deployed-engineer": { label: "Forward Deployed Engineer", agentId: "agent_3601m8sq1hxhfjva21s4xkg28zzm" },
+  "digital-marketing-associate": { label: "Digital Marketing Associate", agentId: "agent_2201m8sn43pxesqs3z4t2q0g15s9" },
+  "market-intelligence-ai-research-associate": { label: "Market Intelligence and AI Research Associate", agentId: "agent_0701m8snrzkvfxbtd2wdp43v19n9" },
+  "technical-recruiter-us-staffing": { label: "Technical Recruiter - US Staffing", agentId: "agent_5801m8spwdhsfzjae1vde3v48g8b" },
+  "talent-acquisition-associate-india": { label: "Talent Acquisition Associate - India Hiring", agentId: "agent_5701m8sksbz9etyrx7bwe81326ys" }
+};
+
+const roleParam = new URLSearchParams(window.location.search).get("role");
+
+let sessionData = null;
+let cheatingCounter = 0;
+let mediaRecorder = null;
+let mediaStreamRef = null;
+let recordedChunks = [];
+let interviewFinished = false;   // true once the candidate has ended the interview
+let interviewInProgress = false; // true from camera start until the upload completes
+let uploadTriggered = false;
+let lastWarningAt = 0;
+let faceApiReady = false;
+let consecutiveNoFace = 0;
+let consecutiveMultiFace = 0;
+const CHUNK_SIZE_BYTES = 3 * 1024 * 1024;
+
+function isConfigured(role) {
+  return !!(role && role.agentId && String(role.agentId).indexOf("PASTE_") !== 0);
+}
+function roleLink(slug) {
+  return window.location.origin + window.location.pathname + "?role=" + encodeURIComponent(slug);
+}
+
+window.onload = function () {
+  if (roleParam !== null) initCandidateMode(); else initRecruiterMode();
+};
+
+// =========================================================
+// RECRUITER SIDE
+// =========================================================
+function initRecruiterMode() {
+  const select = document.getElementById("role-select");
+  select.innerHTML = "";
+  Object.keys(ROLES).forEach(function (slug) {
+    const opt = document.createElement("option");
+    opt.value = slug;
+    opt.textContent = ROLES[slug].label;
+    select.appendChild(opt);
+  });
+  try {
+    const saved = localStorage.getItem("serigorRecruiterEmail");
+    if (saved) document.getElementById("rec-email").value = saved;
+  } catch (e) { /* storage unavailable — fine */ }
+  renderRoleLinks();
+}
+
+function renderRoleLinks() {
+  const container = document.getElementById("role-links");
+  container.innerHTML = "";
+  Object.keys(ROLES).forEach(function (slug) {
+    const role = ROLES[slug];
+    const row = document.createElement("div");
+    row.className = "role-link-row";
+
+    const title = document.createElement("div");
+    title.className = "role-link-title";
+    title.textContent = role.label;
+    if (!isConfigured(role)) {
+      const warn = document.createElement("span");
+      warn.className = "role-link-warn";
+      warn.textContent = " \u2014 agent ID not set yet";
+      title.appendChild(warn);
+    }
+
+    const linkEl = document.createElement("div");
+    linkEl.className = "role-link-url";
+    linkEl.textContent = roleLink(slug);
+
+    const btn = document.createElement("button");
+    btn.className = "copy-btn";
+    btn.textContent = "Copy";
+    btn.onclick = function () {
+      navigator.clipboard.writeText(roleLink(slug)).then(function () {
+        btn.textContent = "Copied";
+        setTimeout(function () { btn.textContent = "Copy"; }, 1500);
+      }).catch(function () {});
+    };
+
+    row.appendChild(title);
+    row.appendChild(linkEl);
+    row.appendChild(btn);
+    container.appendChild(row);
+  });
+}
+
+async function generateAccess() {
+  const slug = document.getElementById("role-select").value;
+  const name = document.getElementById("cand-name").value.trim();
+  const candEmail = document.getElementById("cand-email").value.trim();
+  const recEmail = document.getElementById("rec-email").value.trim();
+  const btn = document.getElementById("generate-btn");
+  const errBox = document.getElementById("generate-error");
+  errBox.style.display = "none";
+  document.getElementById("output-credentials").style.display = "none";
+
+  const role = ROLES[slug];
+  if (!role) { showGenerateError("Please choose a job role."); return; }
+  if (!isConfigured(role)) { showGenerateError("This role's ElevenLabs agent ID hasn't been added to the ROLES list at the top of this page's script yet."); return; }
+  if (!name) { showGenerateError("Please enter the candidate's full name."); return; }
+  if (!recEmail) { showGenerateError("Please enter your email so you're notified when the candidate finishes."); return; }
+
+  btn.disabled = true;
+  btn.textContent = "Generating...";
+  try {
+    const res = await fetch(GOOGLE_SCRIPT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "createRoleSession",
+        role: slug,
+        roleLabel: role.label,
+        candidateName: name,
+        candidateEmail: candEmail,
+        recruiterEmail: recEmail
+      })
+    });
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch (e) { throw new Error("Unexpected response from server: " + text.slice(0, 120)); }
+    if (!data.success) throw new Error(data.error || "Could not create access.");
+
+    document.getElementById("out-role").textContent = role.label;
+    document.getElementById("out-link").textContent = roleLink(slug);
+    document.getElementById("out-pass").textContent = data.passcode;
+    document.getElementById("output-credentials").style.display = "block";
+    try { localStorage.setItem("serigorRecruiterEmail", recEmail); } catch (e) {}
+  } catch (err) {
+    showGenerateError("Could not generate access: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Generate Access Password";
+  }
+}
+
+function showGenerateError(message) {
+  const errBox = document.getElementById("generate-error");
+  errBox.textContent = message;
+  errBox.style.display = "block";
+}
+
+function copyText(elId) {
+  navigator.clipboard.writeText(document.getElementById(elId).innerText).catch(function () {});
+}
+
+// =========================================================
+// CANDIDATE SIDE
+// =========================================================
+function initCandidateMode() {
+  document.querySelector(".container").classList.add("focus-mode");
+  document.getElementById("recruiter-view").classList.add("hidden");
+  document.getElementById("candidate-auth-view").classList.remove("hidden");
+
+  const role = ROLES[roleParam];
+  const verifyBtn = document.getElementById("verify-btn");
+  const chip = document.getElementById("role-chip");
+
+  if (!role) {
+    chip.style.display = "none";
+    showAuthError("This interview link isn't valid. Please use the exact link the recruiter sent you.");
+    verifyBtn.disabled = true;
+    return;
+  }
+  chip.textContent = "Interview for: " + role.label;
+  if (!isConfigured(role)) {
+    showAuthError("This interview isn't ready yet. Please contact the recruiter.");
+    verifyBtn.disabled = true;
+  }
+}
+
+function showAuthError(message) {
+  const errBox = document.getElementById("auth-error");
+  errBox.textContent = message;
+  errBox.style.display = "block";
+}
+
+async function verifyAndProceed() {
+  const role = ROLES[roleParam];
+  const errBox = document.getElementById("auth-error");
+  const btn = document.getElementById("verify-btn");
+  errBox.style.display = "none";
+
+  const entered = document.getElementById("access-password").value.trim();
+  if (!entered) { showAuthError("Please enter your access password."); return; }
+  if (!document.getElementById("consent-checkbox").checked) {
+    showAuthError("Please check the consent box to continue \u2014 recording is required for this assessment.");
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Verifying...";
+  try {
+    const res = await fetch(GOOGLE_SCRIPT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "verifyRoleAccess", role: roleParam, password: entered })
+    });
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch (e) { throw new Error("Could not reach the server. Please check your connection and try again."); }
+    if (!data.success) throw new Error(data.error || "Verification failed.");
+
+    sessionData = { id: data.sessionId, name: data.candidateName || "", c: data.roleLabel || role.label };
+    document.getElementById("candidate-auth-view").classList.add("hidden");
+    document.getElementById("rules-view").classList.remove("hidden");
+  } catch (err) {
+    showAuthError(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Verify Identity & Continue";
+  }
+}
+
+// ---------------------------------------------------------
+// START: camera + recording + proctoring + the role's ElevenLabs agent
+// ---------------------------------------------------------
+function launchInterview() {
+  document.getElementById("rules-view").classList.add("hidden");
+  document.getElementById("interview-active-view").classList.remove("hidden");
+
+  navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 15, max: 15 } },
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    })
+    .then(function (stream) {
+      mediaStreamRef = stream;
+      document.getElementById("webcam-feed").srcObject = stream;
+
+      const options = { videoBitsPerSecond: 250000, audioBitsPerSecond: 32000 };
+      if (window.MediaRecorder && MediaRecorder.isTypeSupported("video/webm;codecs=vp8")) options.mimeType = "video/webm;codecs=vp8";
+      mediaRecorder = new MediaRecorder(stream, options);
+      mediaRecorder.ondataavailable = function (e) { if (e.data.size > 0) recordedChunks.push(e.data); };
+      mediaRecorder.onstop = function () { uploadVideoAssetToDrive(); };
+      mediaRecorder.start(1000);
+      interviewInProgress = true;
+
+      setupProctoring();
+      setupVoiceDetection(stream);
+      startFaceMonitoring();
+      loadElevenLabsWidget();
+    })
+    .catch(function (err) {
+      document.getElementById("interview-active-view").classList.add("hidden");
+      document.getElementById("rules-view").classList.remove("hidden");
+      alert("Camera/microphone access is required to begin: " + err.message);
+    });
+}
+
+function loadElevenLabsWidget() {
+  const role = ROLES[roleParam];
+  // session_id comes back to us in ElevenLabs' post-call webhook, which is how
+  // the results get matched to this exact candidate's row. The extra variables
+  // are harmless safety values, in case an agent's prompt still references them.
+  const dynamicVars = {
+    session_id: String(sessionData.id),
+    candidate_name: sessionData.name || "Candidate",
+    role: role.label,
+    company_info: role.label,
+    job_description: role.label + " position",
+    candidate_resume: "Not provided",
+    interview_questions: "Use the questions already configured in your instructions.",
+    client_industry: "Not specified",
+    client_details: "Not specified"
+  };
+
+  const widgetEl = document.createElement("elevenlabs-convai");
+  widgetEl.setAttribute("agent-id", role.agentId);
+  widgetEl.setAttribute("dynamic-variables", JSON.stringify(dynamicVars));
+  document.body.appendChild(widgetEl);
+
+  const script = document.createElement("script");
+  script.src = "https://unpkg.com/@elevenlabs/convai-widget-embed";
+  script.async = true;
+  document.body.appendChild(script);
+
+  window.addEventListener("message", function (event) {
+    const type = event.data && event.data.type;
+    if (typeof type !== "string" || type.indexOf("elevenlabs-convai") !== 0) return;
+    if (type === "elevenlabs-convai-call-ended") {
+      // Only auto-finish if the interview genuinely got going, so a failed
+      // connection can't accidentally end (and lock) a candidate's attempt.
+      if (interviewHasStarted) finishInterview();
+    } else {
+      markInterviewStarted();
+    }
+  });
+}
+
+// ---------------------------------------------------------
+// PROCTORING (same checks as before)
+// ---------------------------------------------------------
+function setupProctoring() {
+  document.documentElement.requestFullscreen().catch(function () {});
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden && !interviewFinished) { cheatingCounter++; flagViolation("Tab/Window Switch", "Candidate navigated away from the assessment tab"); }
+  });
+  window.addEventListener("blur", function () {
+    if (!interviewFinished) { cheatingCounter++; flagViolation("Window Focus Lost", "Browser window lost focus"); }
+  });
+  document.addEventListener("fullscreenchange", function () {
+    if (!document.fullscreenElement && !interviewFinished) {
+      cheatingCounter++;
+      flagViolation("Fullscreen Exited", "Candidate exited fullscreen mode");
+      document.documentElement.requestFullscreen().catch(function () {});
+    }
+  });
+  document.addEventListener("copy", function (e) { e.preventDefault(); flagViolation("Copy Attempt", "Candidate tried to copy content"); });
+  document.addEventListener("paste", function (e) { e.preventDefault(); flagViolation("Paste Attempt", "Candidate tried to paste content"); });
+  document.addEventListener("contextmenu", function (e) { e.preventDefault(); flagViolation("Right-Click Attempt", "Candidate tried to open context menu"); });
+  document.addEventListener("keydown", function (e) {
+    const blocked = e.key === "F12" ||
+      (e.ctrlKey && e.shiftKey && ["I", "J", "C"].indexOf(e.key.toUpperCase()) !== -1) ||
+      (e.ctrlKey && e.key.toUpperCase() === "U");
+    if (blocked) { e.preventDefault(); flagViolation("DevTools Shortcut Blocked", "Candidate attempted to open developer tools: " + e.key); }
+  });
+
+  // Warn before accidentally closing the tab while the interview/upload is in progress
+  window.addEventListener("beforeunload", function (e) {
+    if (interviewInProgress) { e.preventDefault(); e.returnValue = ""; }
+  });
+}
+
+// ---------------------------------------------------------
+// ANSWER TIMER + "END INTERVIEW" UNLOCK
+// Driven by voice activity on the candidate's own mic. The 3:00 timer
+// (red at the 30-second mark) restarts whenever they begin a fresh answer
+// after a pause. It's a visual cue only — it never ends anything by itself.
+// ---------------------------------------------------------
+let interviewHasStarted = false;
+let answerTimerInterval = null;
+let answerTimerRemaining = 180;
+let lastSpeechState = false;
+let silenceSince = null;
+const SILENCE_RESET_THRESHOLD_MS = 3000;
+const VOLUME_THRESHOLD = 12;
+
+function setupVoiceDetection(stream) {
+  try {
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const source = audioCtx.createMediaStreamSource(stream);
+    const analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 512;
+    source.connect(analyser); // measure only — never connected to speakers
+    const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+    setInterval(function () {
+      if (interviewFinished) return;
+      analyser.getByteTimeDomainData(dataArray);
+      let sumSquares = 0;
+      for (let i = 0; i < dataArray.length; i++) { const n = (dataArray[i] - 128) / 128; sumSquares += n * n; }
+      const rms = Math.sqrt(sumSquares / dataArray.length) * 100;
+      const isSpeakingNow = rms > VOLUME_THRESHOLD;
+
+      if (isSpeakingNow) {
+        if (!lastSpeechState) {
+          const silentLongEnough = !silenceSince || (Date.now() - silenceSince) > SILENCE_RESET_THRESHOLD_MS;
+          if (silentLongEnough) startOrResetAnswerTimer();
+          markInterviewStarted();
+        }
+        silenceSince = null;
+      } else if (lastSpeechState) {
+        silenceSince = Date.now();
+      }
+      lastSpeechState = isSpeakingNow;
+    }, 150);
+  } catch (err) {
+    console.warn("Voice detection unavailable \u2014 the timer won't run:", err);
+  }
+
+  // Safety net: never leave a candidate stuck unable to end the interview.
+  setTimeout(function () { markInterviewStarted(); }, 90000);
+}
+
+function startOrResetAnswerTimer() {
+  answerTimerRemaining = 180;
+  const timerEl = document.getElementById("answer-timer");
+  timerEl.classList.remove("hidden-timer");
+  timerEl.classList.remove("warning");
+  updateAnswerTimerDisplay();
+
+  if (answerTimerInterval) clearInterval(answerTimerInterval);
+  answerTimerInterval = setInterval(function () {
+    answerTimerRemaining--;
+    if (answerTimerRemaining <= 30 && answerTimerRemaining > 0) timerEl.classList.add("warning");
+    if (answerTimerRemaining <= 0) { answerTimerRemaining = 0; clearInterval(answerTimerInterval); }
+    updateAnswerTimerDisplay();
+  }, 1000);
+}
+
+function markInterviewStarted() {
+  if (interviewHasStarted) return;
+  interviewHasStarted = true;
+  const btn = document.getElementById("end-interview-btn");
+  btn.disabled = false;
+  btn.textContent = "End Interview & Submit Recording";
+  document.getElementById("end-btn-hint").style.display = "none";
+}
+
+// ---------------------------------------------------------
+// FINISH + UPLOAD
+// ---------------------------------------------------------
+function manualEndInterview() {
+  document.getElementById("end-interview-btn").disabled = true;
+  if (interviewFinished) { uploadVideoAssetToDrive(); } // this is a "Retry Upload" click
+  else { finishInterview(); }
+}
+
+function finishInterview() {
+  if (interviewFinished) return;
+  interviewFinished = true;
+  if (answerTimerInterval) clearInterval(answerTimerInterval);
+
+  // Removing the widget closes the call, which makes ElevenLabs send the post-call results.
+  const widget = document.querySelector("elevenlabs-convai");
+  if (widget) widget.remove();
+  if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
+
+  if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop(); // onstop -> upload
+  else uploadVideoAssetToDrive();
+}
+
+async function uploadVideoAssetToDrive() {
+  if (uploadTriggered) return;
+  uploadTriggered = true;
+
+  const statusEl = document.getElementById("upload-status");
+  const endBtn = document.getElementById("end-interview-btn");
+  endBtn.disabled = true;
+  endBtn.textContent = "Submitting...";
+
+  const blob = new Blob(recordedChunks, { type: "video/webm" });
+  const safeRole = String(roleParam).replace(/[^a-z0-9-]/gi, "");
+  const filename = "Interview_" + safeRole + "_" + sessionData.id + "_" + Date.now() + ".webm";
+  const totalChunks = Math.ceil(blob.size / CHUNK_SIZE_BYTES) || 1;
+
+  try {
+    for (let i = 0; i < totalChunks; i++) {
+      statusEl.textContent = "Uploading recording... (" + (i + 1) + "/" + totalChunks + ") Please don't close this tab.";
+      const chunkBlob = blob.slice(i * CHUNK_SIZE_BYTES, Math.min((i + 1) * CHUNK_SIZE_BYTES, blob.size));
+      const base64Chunk = await blobToBase64(chunkBlob);
+      const res = await fetch(GOOGLE_SCRIPT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "uploadChunk", sessionId: sessionData.id, filename: filename,
+          chunkIndex: i, totalChunks: totalChunks, data: base64Chunk
+        })
+      });
+      const data = JSON.parse(await res.text());
+      if (!data.success) throw new Error(data.error || ("Chunk " + i + " failed"));
+    }
+
+    statusEl.textContent = "Finalizing upload...";
+    const finalizeRes = await fetch(GOOGLE_SCRIPT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "finalizeUpload", sessionId: sessionData.id, filename: filename,
+        totalChunks: totalChunks, cheats: cheatingCounter + " tab/window switches flagged"
+      })
+    });
+    const finalizeData = JSON.parse(await finalizeRes.text());
+    if (!finalizeData.success) throw new Error(finalizeData.error || "Finalize step failed");
+
+    statusEl.textContent = "Recording submitted successfully. You may close this tab.";
+    endBtn.textContent = "Interview Submitted \u2713";
+    interviewInProgress = false;
+    if (mediaStreamRef) mediaStreamRef.getTracks().forEach(function (t) { t.stop(); });
+  } catch (err) {
+    console.error(err);
+    statusEl.textContent = "Upload failed: " + err.message + " \u2014 please keep this tab open and try again.";
+    uploadTriggered = false;
+    endBtn.disabled = false;
+    endBtn.textContent = "Retry Upload";
+  }
+}
+
+// ---------------------------------------------------------
+// Reused unchanged from the original portal: violation logging,
+// face monitoring, timer display, base64 helper.
+// ---------------------------------------------------------
+function flagViolation(eventType, details) {
+  if (interviewFinished) return;
+  const now = Date.now();
+  if (now - lastWarningAt > 1500) {
+    lastWarningAt = now;
+    const banner = document.getElementById("warning-banner");
+    banner.textContent = "\u26A0 Warning: " + eventType + " has been logged for review.";
+    banner.classList.remove("hidden");
+    setTimeout(() => banner.classList.add("hidden"), 4000);
+  }
+  fetch(GOOGLE_SCRIPT_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({
+      action: "logViolation",
+      sessionId: sessionData ? sessionData.id : "",
+      company: sessionData ? sessionData.c : "",
+      event: eventType,
+      details: details
+    })
+  }).catch(err => console.warn("Violation log failed to send:", err));
+}
+
+function startFaceMonitoring() {
+  const modelScript = document.createElement("script");
+  modelScript.src = "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js";
+  modelScript.onload = async () => {
+    try {
+      const MODEL_URL = "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/weights";
+      await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+      faceApiReady = true;
+      setInterval(runFaceCheck, 4000);
+    } catch (err) { console.warn("Face monitoring unavailable:", err); }
+  };
+  modelScript.onerror = () => console.warn("Face monitoring library failed to load (non-critical).");
+  document.body.appendChild(modelScript);
+}
+
+async function runFaceCheck() {
+  if (!faceApiReady || interviewFinished) return;
+  const video = document.getElementById("webcam-feed");
+  if (!video || video.readyState < 2) return;
+  try {
+    const detections = await faceapi.detectAllFaces(video, new faceapi.TinyFaceDetectorOptions());
+    if (detections.length === 0) {
+      consecutiveNoFace++; consecutiveMultiFace = 0;
+      if (consecutiveNoFace === 3) { cheatingCounter++; flagViolation("No Face Detected", "Candidate not visible in camera frame for an extended period"); }
+    } else if (detections.length > 1) {
+      consecutiveMultiFace++; consecutiveNoFace = 0;
+      if (consecutiveMultiFace === 2) { cheatingCounter++; flagViolation("Multiple Faces Detected", detections.length + " faces detected in frame"); }
+    } else { consecutiveNoFace = 0; consecutiveMultiFace = 0; }
+  } catch (err) { /* fail silently — best-effort only */ }
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+function updateAnswerTimerDisplay() {
+  const mins = Math.floor(answerTimerRemaining / 60);
+  const secs = answerTimerRemaining % 60;
+  document.getElementById("answer-timer-display").textContent = mins + ":" + String(secs).padStart(2, "0");
+}
+</script>
+
+</body>
+</html>
