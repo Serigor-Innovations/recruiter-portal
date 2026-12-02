@@ -3,59 +3,59 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Serigor AI Interviewer</title>
+<title>Interview Portal</title>
 <style>
   :root {
-    --serigor-primary: #0F172A;
-    --serigor-accent: #2563EB;
-    --serigor-accent-hover: #1D4ED8;
-    --serigor-bg: #F8FAFC;
-    --serigor-text: #334155;
-    --serigor-card-bg: #FFFFFF;
+    --portal-primary: #0F172A;
+    --portal-accent: #2563EB;
+    --portal-accent-hover: #1D4ED8;
+    --portal-bg: #F8FAFC;
+    --portal-text: #334155;
+    --portal-card-bg: #FFFFFF;
   }
   body {
     font-family: 'Inter', system-ui, sans-serif;
-    background-color: var(--serigor-bg);
+    background-color: var(--portal-bg);
     margin: 0;
     padding: 40px;
     display: flex;
     justify-content: center;
-    color: var(--serigor-text);
+    color: var(--portal-text);
   }
   .container {
-    background: var(--serigor-card-bg);
+    background: var(--portal-card-bg);
     padding: 40px;
     border-radius: 16px;
     box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
     width: 100%;
     max-width: 700px;
-    border-top: 5px solid var(--serigor-accent);
+    border-top: 5px solid var(--portal-accent);
   }
   .brand-header { text-align: center; margin-bottom: 30px; }
-  .brand-logo { font-size: 28px; font-weight: 800; color: var(--serigor-primary); letter-spacing: -0.5px; }
-  .brand-logo span { color: var(--serigor-accent); }
+  .brand-logo { font-size: 28px; font-weight: 800; color: var(--portal-primary); letter-spacing: -0.5px; }
+  .brand-logo span { color: var(--portal-accent); }
   .brand-subtitle { font-size: 14px; color: #64748B; margin-top: 5px; text-transform: uppercase; letter-spacing: 1px; }
-  h2 { color: var(--serigor-primary); margin-top: 0; font-size: 22px; text-align: center; }
-  label { font-weight: 600; display: block; margin: 20px 0 6px; color: var(--serigor-primary); font-size: 14px; }
+  h2 { color: var(--portal-primary); margin-top: 0; font-size: 22px; text-align: center; }
+  label { font-weight: 600; display: block; margin: 20px 0 6px; color: var(--portal-primary); font-size: 14px; }
   input, textarea {
     width: 100%; padding: 12px; border: 1px solid #E2E8F0; border-radius: 8px;
     box-sizing: border-box; font-size: 14px; background: #F8FAFC; transition: 0.2s;
     font-family: inherit;
   }
   input:focus, textarea:focus {
-    outline: none; border-color: var(--serigor-accent); background: #FFF;
+    outline: none; border-color: var(--portal-accent); background: #FFF;
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
   }
   textarea { height: 100px; resize: vertical; }
   button {
-    background: var(--serigor-accent); color: white; border: none; padding: 14px 20px;
+    background: var(--portal-accent); color: white; border: none; padding: 14px 20px;
     border-radius: 8px; font-weight: 600; cursor: pointer; width: 100%; margin-top: 24px;
     font-size: 15px; transition: 0.2s;
   }
   button.secondary { background: #64748B; }
   button.secondary:hover:not(:disabled) { background: #475569; }
   button:disabled { opacity: 0.6; cursor: not-allowed; }
-  button:hover:not(:disabled) { background: var(--serigor-accent-hover); }
+  button:hover:not(:disabled) { background: var(--portal-accent-hover); }
   .result-box {
     background: #F0FDF4; border: 1px solid #BBF7D0; padding: 20px; border-radius: 8px;
     margin-top: 25px; word-break: break-all; display: none;
@@ -71,7 +71,7 @@
   .hint { font-size: 12px; color: #94A3B8; margin-top: 4px; }
   .hidden { display: none !important; }
   #webcam-feed {
-    width: 240px; height: 180px; border-radius: 12px; border: 4px solid var(--serigor-accent);
+    width: 240px; height: 180px; border-radius: 12px; border: 4px solid var(--portal-accent);
     background: #000; margin: 20px auto; display: block; transform: scaleX(-1);
     box-shadow: 0 4px 12px rgba(0,0,0,0.15);
   }
@@ -103,17 +103,17 @@
     font-size: 13px; font-weight: 600; color: #475569; cursor: pointer; transition: 0.15s;
     user-select: none;
   }
-  .chip:hover { border-color: var(--serigor-accent); }
+  .chip:hover { border-color: var(--portal-accent); }
   .chip.selected {
-    background: var(--serigor-accent); border-color: var(--serigor-accent); color: white;
+    background: var(--portal-accent); border-color: var(--portal-accent); color: white;
   }
   .file-drop-zone {
     border: 2px dashed #CBD5E1; border-radius: 8px; padding: 14px; text-align: center;
     font-size: 13px; color: #64748B; margin-top: 6px; transition: 0.15s; cursor: pointer;
     background: #F8FAFC;
   }
-  .file-drop-zone.dragover { border-color: var(--serigor-accent); background: #EFF6FF; color: var(--serigor-accent); }
-  .file-drop-zone label { display: inline; margin: 0; font-weight: 600; color: var(--serigor-accent); cursor: pointer; text-decoration: underline; }
+  .file-drop-zone.dragover { border-color: var(--portal-accent); background: #EFF6FF; color: var(--portal-accent); }
+  .file-drop-zone label { display: inline; margin: 0; font-weight: 600; color: var(--portal-accent); cursor: pointer; text-decoration: underline; }
   .file-drop-zone input[type="file"] { display: none; }
   .file-status { font-size: 12px; margin-top: 4px; min-height: 16px; }
   .file-status.success { color: #166534; }
@@ -255,7 +255,7 @@
 
 
   select { width:100%; padding:12px; border:1px solid #E2E8F0; border-radius:8px; box-sizing:border-box; font-size:14px; background:#F8FAFC; font-family:inherit; color:#334155; }
-  select:focus { outline:none; border-color:var(--serigor-accent); background:#FFF; box-shadow:0 0 0 3px rgba(37,99,235,0.1); }
+  select:focus { outline:none; border-color:var(--portal-accent); background:#FFF; box-shadow:0 0 0 3px rgba(37,99,235,0.1); }
   .role-chip { display:inline-block; margin:0 auto 14px; padding:6px 14px; border-radius:20px; background:rgba(96,165,250,0.12); border:1px solid rgba(96,165,250,0.35); color:#93C5FD; font-size:12px; font-weight:700; letter-spacing:0.5px; }
   .role-link-row { border:1px solid #E2E8F0; border-radius:10px; padding:12px 14px; margin-top:10px; background:#F8FAFC; }
   .role-link-title { font-weight:700; color:#0F172A; font-size:14px; }
@@ -269,7 +269,7 @@
 
 <div class="container">
   <div class="brand-header">
-    <div class="brand-logo">SERIGOR AI <span>INTERVIEWER</span></div>
+    <div class="brand-logo">INTERVIEW <span>PORTAL</span></div>
     <div class="brand-subtitle">AI Candidate Screening</div>
   </div>
 
@@ -288,7 +288,7 @@
     <input type="email" id="cand-email" placeholder="candidate@email.com">
 
     <label>Your Email (for completion notifications)</label>
-    <input type="email" id="rec-email" placeholder="you@serigor.com">
+    <input type="email" id="rec-email" placeholder="you@company.com">
 
     <button id="generate-btn" onclick="generateAccess()">Generate Access Password</button>
     <div id="generate-error" class="error-box"></div>
@@ -296,7 +296,7 @@
     <div id="output-credentials" class="result-box">
       <strong style="color:#166534;">&#10004; Access Created</strong><br><br>
       <strong>Role:</strong> <span id="out-role"></span><br><br>
-      <strong>Interview Link:</strong> <span id="out-link" style="color:var(--serigor-accent); font-weight:500;"></span>
+      <strong>Interview Link:</strong> <span id="out-link" style="color:var(--portal-accent); font-weight:500;"></span>
       <button class="copy-btn" onclick="copyText('out-link')">Copy</button><br><br>
       <strong>Access Password:</strong> <span id="out-pass" style="color:#B91C1C; font-family:monospace; font-size:16px; font-weight:700;"></span>
       <button class="copy-btn" onclick="copyText('out-pass')">Copy</button>
@@ -462,7 +462,7 @@ function initRecruiterMode() {
     select.appendChild(opt);
   });
   try {
-    const saved = localStorage.getItem("serigorRecruiterEmail");
+    const saved = localStorage.getItem("recruiterEmail");
     if (saved) document.getElementById("rec-email").value = saved;
   } catch (e) { /* storage unavailable — fine */ }
   renderRoleLinks();
@@ -547,7 +547,7 @@ async function generateAccess() {
     document.getElementById("out-link").textContent = roleLink(slug);
     document.getElementById("out-pass").textContent = data.passcode;
     document.getElementById("output-credentials").style.display = "block";
-    try { localStorage.setItem("serigorRecruiterEmail", recEmail); } catch (e) {}
+    try { localStorage.setItem("recruiterEmail", recEmail); } catch (e) {}
   } catch (err) {
     showGenerateError("Could not generate access: " + err.message);
   } finally {
