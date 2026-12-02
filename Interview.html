@@ -191,24 +191,6 @@
   }
   .ai-panel-text { color: #CBD5E1; font-size: 13px; text-align: center; max-width: 260px; }
 
-  .answer-timer {
-    display: inline-flex; align-items: center; gap: 10px; padding: 10px 20px;
-    background: rgba(30,41,59,0.7); border: 1px solid rgba(148,163,184,0.25);
-    border-radius: 40px; font-family: 'JetBrains Mono', monospace, monospace;
-    font-size: 20px; font-weight: 700; color: #94A3B8; margin: 16px auto; transition: 0.3s;
-  }
-  .answer-timer.hidden-timer { display: none; }
-  .answer-timer .timer-label { font-size: 11px; font-weight: 600; letter-spacing: 0.5px; color: #64748B; text-transform: uppercase; font-family: inherit; }
-  .answer-timer.warning {
-    background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.5); color: #F87171;
-    animation: timer-pulse 1s ease-in-out infinite;
-  }
-  .answer-timer.warning .timer-label { color: #F87171; }
-  @keyframes timer-pulse {
-    0%, 100% { box-shadow: 0 0 0 rgba(239,68,68,0.4); }
-    50% { box-shadow: 0 0 20px rgba(239,68,68,0.5); }
-  }
-
   .reminder-strip {
     background: rgba(30,41,59,0.6); border: 1px solid rgba(148,163,184,0.2);
     border-radius: 14px; padding: 14px 18px; margin: 20px 0;
@@ -362,11 +344,6 @@
           <div class="ai-panel-text">Your AI interviewer is in the call window at the bottom-right of your screen. Click its call button to start, then speak naturally.</div>
         </div>
       </div>
-    </div>
-
-    <div class="answer-timer hidden-timer" id="answer-timer">
-      <span class="timer-label">Time to answer</span>
-      <span id="answer-timer-display">3:00</span>
     </div>
 
     <div class="reminder-strip">
@@ -745,17 +722,11 @@ function setupProctoring() {
 }
 
 // ---------------------------------------------------------
-// ANSWER TIMER + "END INTERVIEW" UNLOCK
-// Driven by voice activity on the candidate's own mic. The 3:00 timer
-// (red at the 30-second mark) restarts whenever they begin a fresh answer
-// after a pause. It's a visual cue only — it never ends anything by itself.
+// "END INTERVIEW" UNLOCK
+// Driven by voice activity on the candidate's own mic: the button unlocks
+// the first time they're heard speaking (or after 90 seconds regardless).
 // ---------------------------------------------------------
 let interviewHasStarted = false;
-let answerTimerInterval = null;
-let answerTimerRemaining = 180;
-let lastSpeechState = false;
-let silenceSince = null;
-const SILENCE_RESET_THRESHOLD_MS = 3000;
 const VOLUME_THRESHOLD = 12;
 
 function setupVoiceDetection(stream) {
@@ -773,42 +744,14 @@ function setupVoiceDetection(stream) {
       let sumSquares = 0;
       for (let i = 0; i < dataArray.length; i++) { const n = (dataArray[i] - 128) / 128; sumSquares += n * n; }
       const rms = Math.sqrt(sumSquares / dataArray.length) * 100;
-      const isSpeakingNow = rms > VOLUME_THRESHOLD;
-
-      if (isSpeakingNow) {
-        if (!lastSpeechState) {
-          const silentLongEnough = !silenceSince || (Date.now() - silenceSince) > SILENCE_RESET_THRESHOLD_MS;
-          if (silentLongEnough) startOrResetAnswerTimer();
-          markInterviewStarted();
-        }
-        silenceSince = null;
-      } else if (lastSpeechState) {
-        silenceSince = Date.now();
-      }
-      lastSpeechState = isSpeakingNow;
+      if (rms > VOLUME_THRESHOLD) markInterviewStarted();
     }, 150);
   } catch (err) {
-    console.warn("Voice detection unavailable \u2014 the timer won't run:", err);
+    console.warn("Voice detection unavailable \u2014 the End Interview button will unlock after 90 seconds instead:", err);
   }
 
   // Safety net: never leave a candidate stuck unable to end the interview.
   setTimeout(function () { markInterviewStarted(); }, 90000);
-}
-
-function startOrResetAnswerTimer() {
-  answerTimerRemaining = 180;
-  const timerEl = document.getElementById("answer-timer");
-  timerEl.classList.remove("hidden-timer");
-  timerEl.classList.remove("warning");
-  updateAnswerTimerDisplay();
-
-  if (answerTimerInterval) clearInterval(answerTimerInterval);
-  answerTimerInterval = setInterval(function () {
-    answerTimerRemaining--;
-    if (answerTimerRemaining <= 30 && answerTimerRemaining > 0) timerEl.classList.add("warning");
-    if (answerTimerRemaining <= 0) { answerTimerRemaining = 0; clearInterval(answerTimerInterval); }
-    updateAnswerTimerDisplay();
-  }, 1000);
 }
 
 function markInterviewStarted() {
@@ -832,7 +775,6 @@ function manualEndInterview() {
 function finishInterview() {
   if (interviewFinished) return;
   interviewFinished = true;
-  if (answerTimerInterval) clearInterval(answerTimerInterval);
 
   // Removing the widget closes the call, which makes ElevenLabs send the post-call results.
   const widget = document.querySelector("elevenlabs-convai");
@@ -901,7 +843,7 @@ async function uploadVideoAssetToDrive() {
 
 // ---------------------------------------------------------
 // Reused unchanged from the original portal: violation logging,
-// face monitoring, timer display, base64 helper.
+// face monitoring, base64 helper.
 // ---------------------------------------------------------
 function flagViolation(eventType, details) {
   if (interviewFinished) return;
@@ -966,11 +908,6 @@ function blobToBase64(blob) {
   });
 }
 
-function updateAnswerTimerDisplay() {
-  const mins = Math.floor(answerTimerRemaining / 60);
-  const secs = answerTimerRemaining % 60;
-  document.getElementById("answer-timer-display").textContent = mins + ":" + String(secs).padStart(2, "0");
-}
 </script>
 
 </body>
