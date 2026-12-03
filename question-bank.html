@@ -309,6 +309,19 @@
   .qb-head { background:#fff; }
   .qb-col h4 { font-size:12px; margin-bottom:6px; }
   .qb-badge { min-width:58px; text-align:center; box-sizing:border-box; }
+  .mode-tabs { display:flex; gap:0; margin:18px 0 4px; border:1px solid #CBD5E1; border-radius:10px; overflow:hidden; }
+  .mode-tab { margin:0 !important; border-radius:0 !important; background:#F1F5F9 !important; color:#475569 !important; padding:11px !important; }
+  .mode-tab.active { background:#2563EB !important; color:#fff !important; }
+  .bulk-tbl { width:100%; border-collapse:collapse; font-size:13px; }
+  .bulk-tbl th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:#64748B; padding:6px 8px; border-bottom:2px solid #E2E8F0; }
+  .bulk-tbl td { padding:8px; border-bottom:1px solid #E2E8F0; vertical-align:top; word-break:break-word; }
+  .bulk-tbl .mono { font-family:monospace; font-weight:700; color:#B91C1C; }
+  .bulk-acts { white-space:nowrap; text-align:right; }
+  .bulk-acts button.small { width:auto; margin:0 0 0 4px; padding:3px 9px; font-size:12px; }
+  .bulk-acts button.rmb { background:#FEE2E2; color:#B91C1C; }
+  .bulk-q { background:#F8FAFC; }
+  .bulk-qrow { display:flex; gap:8px; align-items:flex-start; margin-bottom:6px; }
+  .bulk-qrow textarea { flex:1; min-height:38px; resize:none; overflow:hidden; font-size:13px; padding:6px 8px; }
   .jd-state { padding:10px 12px; border-radius:8px; font-size:13px; font-weight:600; }
   .jd-state.ok { background:#F0FDF4; border:1px solid #BBF7D0; color:#166534; }
   .jd-state.none { background:#FFFBEB; border:1px solid #FDE68A; color:#92400E; }
@@ -333,11 +346,18 @@
     <label>Job Role</label>
     <select id="role-select"></select>
 
+    <div class="mode-tabs" id="mode-tabs">
+      <button class="mode-tab active" id="tab-single" onclick="setMode('single')">Single candidate</button>
+      <button class="mode-tab" id="tab-bulk" onclick="setMode('bulk')">Bulk candidates</button>
+    </div>
+
+    <div class="single-only">
     <label>Candidate Full Name</label>
     <input type="text" id="cand-name" placeholder="e.g. Priya Sharma">
 
     <label>Candidate Email (optional)</label>
     <input type="email" id="cand-email" placeholder="candidate@email.com">
+    </div>
 
     <label>Your Email (for completion notifications)</label>
     <input type="email" id="rec-email" placeholder="you@company.com">
@@ -369,8 +389,55 @@
       <input type="password" id="rec-key" placeholder="Only needed if your admin set one">
     </div>
 
-    <button id="open-bank-btn" onclick="openBank()">Open Question Bank &amp; Select Questions</button>
-    <div id="generate-error" class="error-box"></div>
+    <button id="open-bank-btn" class="single-only" onclick="openBank()">Open Question Bank &amp; Select Questions</button>
+    <div id="generate-error" class="error-box single-only"></div>
+
+    <!-- ===================== BULK PANEL ===================== -->
+    <div id="bulk-panel" class="hidden">
+      <h2 style="font-size:17px; margin-top:24px;">Bulk invitations</h2>
+      <p style="font-size:12.5px; color:#64748B; text-align:center;">Same role for everyone. Each candidate gets their own ID, password and a fresh random 3 Cultural Fit + 3 Technical set.</p>
+
+      <div id="bulk-group-wrap" class="hidden">
+        <label>Candidate group (which technical questions to draw from)</label>
+        <select id="bulk-group"></select>
+      </div>
+
+      <label>1. Add candidates</label>
+      <div class="file-drop-zone" id="bulk-drop">
+        Upload a CSV (columns <b>Name, Email</b>) &mdash; drag it here or <label for="bulk-file">choose a file</label>
+        <input type="file" id="bulk-file" accept=".csv,text/csv,.txt">
+      </div>
+      <textarea id="bulk-text" placeholder="...or paste one candidate per line:&#10;Priya Sharma, priya@email.com&#10;Rahul Verma, rahul@email.com" style="height:120px; margin-top:8px;"></textarea>
+      <div class="jd-tools"><button onclick="bulkPrepare()">Prepare question sets</button><button class="secondary" onclick="downloadCandidateTemplate()">Download CSV template</button></div>
+      <div id="bulk-error" class="error-box"></div>
+
+      <div id="bulk-review" class="hidden">
+        <hr class="section-divider">
+        <h2 style="font-size:16px; margin-top:16px;">2. Review</h2>
+        <div class="hint" id="bulk-summary" style="margin-bottom:8px;"></div>
+        <div id="bulk-table"></div>
+        <div class="jd-tools" style="margin-top:12px;">
+          <button class="secondary" id="bulk-reroll-all" onclick="bulkRerollAll()">Re-roll all</button>
+          <button id="bulk-create-btn" onclick="bulkCreate()">3. Create IDs &amp; passwords</button>
+        </div>
+      </div>
+
+      <div id="bulk-export" class="hidden">
+        <hr class="section-divider">
+        <h2 style="font-size:16px; margin-top:16px;">4. Send from Outlook</h2>
+        <p style="font-size:12.5px; color:#64748B;">Nothing is sent from this page. Download the drafts and send them from your Outlook.</p>
+        <div class="jd-tools">
+          <button onclick="downloadEmlZip()">Download email drafts (.zip of .eml)</button>
+          <button class="secondary" onclick="downloadMergeCsv()">Download mail-merge CSV</button>
+        </div>
+        <div class="hint" style="margin-top:8px;">
+          <b>Easiest:</b> unzip the folder, select all the .eml files and press Enter. Outlook opens one ready draft per candidate (To, subject and body filled, with clickable links). Review and press Send on each.<br>
+          <b>Alternative:</b> use the CSV with Word &rarr; Mailings &rarr; E-mail Messages, or use the Copy buttons in the table.
+        </div>
+      </div>
+    </div>
+
+
 
     <div id="output-credentials" class="result-box">
       <strong style="color:#166534;">&#10004; Access Created</strong><br><br>
@@ -1193,7 +1260,13 @@ function renderJdState() {
   if (currentJD) {
     const when = currentJD.added ? " (saved " + new Date(currentJD.added).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) + ")" : "";
     box.className = "jd-state ok";
-    box.textContent = "\u2713 Saved JD in use for this role" + when + " \u2014 it is used automatically in the email and for AI questions. Upload a new file only to replace it.";
+    box.textContent = "\u2713 Saved JD in use for this role" + when + " \u2014 used automatically in the emails and for AI questions. Upload a new file only to replace it. ";
+    if (currentJD.fileUrl) {
+      const a = document.createElement("a"); a.href = currentJD.fileUrl; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Open the JD link candidates will see";
+      box.appendChild(a);
+    } else {
+      box.appendChild(document.createTextNode("(No file link yet: upload the JD file to give candidates a clickable link.)"));
+    }
     del.style.display = "";
     document.getElementById("jd-drop-label").textContent = "Replace with a new JD (PDF, .docx or .txt)";
   } else {
@@ -1223,16 +1296,16 @@ async function loadSavedJDs() {
 }
 
 // One JD per role: it is always saved under the ROLE's name (never taken from the file's text).
-async function persistJD(text) {
+async function persistJD(text, textEdited) {
   const slug = document.getElementById("role-select").value;
-  await api({ action: "saveJD", key: recruiterKey(), role: slug, name: ROLES[slug].label, text: text });
+  await api({ action: "saveJD", key: recruiterKey(), role: slug, name: ROLES[slug].label, text: text, textEdited: !!textEdited });
   await loadSavedJDs();
 }
 
 function saveTypedJD() {
   const text = (document.getElementById("jd-text").value || "").trim();
   if (!text) { jdStatus("Paste or upload a job description first.", "error"); return; }
-  persistJD(text).then(function () { jdStatus("Saved. This is now the JD for this role.", "success"); })
+  persistJD(text, true).then(function () { jdStatus("Saved. If this role had a JD file link, it was removed because the text changed; upload the JD file again to restore the link.", "success"); })
     .catch(function (err) { jdStatus("Could not save: " + err.message, "error"); });
 }
 
@@ -1289,10 +1362,28 @@ async function handleJdFile(file) {
     if (!text) throw new Error("No readable text found in that file (scanned PDFs can't be read). Paste the text instead.");
     if (document.getElementById("role-select").value !== slug) throw new Error("You changed the job role while the file was loading. Please upload again.");
     document.getElementById("jd-text").value = text;
-    await persistJD(text);
-    jdStatus("Uploaded and saved for " + ROLES[slug].label + ". It will be used automatically from now on.", "success");
+    await persistJD(text, false);
+    jdStatus("Text saved. Creating the shareable link...", "");
+    try {
+      if (file.size > 7 * 1024 * 1024) throw new Error("File is over 7 MB.");
+      await api({ action: "uploadJDFile", key: recruiterKey(), role: slug, name: ROLES[slug].label, filename: file.name,
+                  mime: file.type || "application/octet-stream", data: await blobToBase64(file) });
+      await loadSavedJDs();
+      jdStatus("Uploaded and saved for " + ROLES[slug].label + ", with a view-only link for candidates. It will be used automatically from now on.", "success");
+    } catch (upErr) {
+      jdStatus("The JD text was saved, but the link could not be created: " + upErr.message, "error");
+    }
   } catch (err) { jdStatus(err.message, "error"); }
 }
+
+document.addEventListener("DOMContentLoaded", function () {
+  const bi = document.getElementById("bulk-file"), bz = document.getElementById("bulk-drop");
+  const readBulk = async function (f) { if (f) { document.getElementById("bulk-text").value = await f.text(); } };
+  bi.addEventListener("change", function () { readBulk(bi.files[0]); bi.value = ""; });
+  bz.addEventListener("dragover", function (e) { e.preventDefault(); bz.classList.add("dragover"); });
+  bz.addEventListener("dragleave", function () { bz.classList.remove("dragover"); });
+  bz.addEventListener("drop", function (e) { e.preventDefault(); bz.classList.remove("dragover"); readBulk(e.dataTransfer.files[0]); });
+});
 
 document.addEventListener("DOMContentLoaded", function () {
   const input = document.getElementById("jd-file"), zone = document.getElementById("jd-drop");
@@ -1300,53 +1391,376 @@ document.addEventListener("DOMContentLoaded", function () {
   zone.addEventListener("dragover", function (e) { e.preventDefault(); zone.classList.add("dragover"); });
   zone.addEventListener("dragleave", function () { zone.classList.remove("dragover"); });
   zone.addEventListener("drop", function (e) { e.preventDefault(); zone.classList.remove("dragover"); handleJdFile(e.dataTransfer.files[0]); });
-  document.getElementById("role-select").addEventListener("change", function () { jdStatus("", ""); loadSavedJDs(); });
+  document.getElementById("role-select").addEventListener("change", function () { jdStatus("", ""); loadSavedJDs(); bulk = { rows: [], bank: [], created: false, slug: "" }; document.getElementById("bulk-review").classList.add("hidden"); document.getElementById("bulk-export").classList.add("hidden"); });
 });
 
 let lastAccess = null;
 
+// ---------------------------------------------------------
+// EMAIL MODEL: one source for the plain-text, HTML (.eml) and copy/paste versions
+// ---------------------------------------------------------
+const EMAIL_BEFORE = [
+  "Use a laptop or desktop with a working camera and microphone, in a quiet, well-lit place.",
+  "Use a stable internet connection. Do not switch tabs or leave the window during the interview.",
+  "The session is video and audio recorded and proctored.",
+  "Answer honestly and with real examples from your own experience."
+];
+const EMAIL_REPLY_QUESTIONS = [
+  "Are you ready to come to the office in Gurgaon (Sector 74)?",
+  "Are you currently residing in Gurgaon, or are you willing to relocate?",
+  "If you are willing to relocate, please share your current full address (house/flat number, street, locality, city, state and PIN code).",
+  "Are you comfortable working in the US Eastern (EST) time zone? (6:30 PM to 3:30 AM IST)"
+];
+
+function escHtml(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+
+function currentJdInfo() {
+  return {
+    url: (currentJD && currentJD.fileUrl) ? currentJD.fileUrl : "",
+    text: (document.getElementById("jd-text").value || "").trim()
+  };
+}
+function signatureName() { return (document.getElementById("rec-name").value || "").trim() || "Recruitment Team"; }
+
+// a = {name, role, link, pass}; jd = {url, text}; returns {subject, text, html}
+function buildEmailParts(a, jd, sig) {
+  const subject = "Interview Invitation – " + a.role + " – Next Steps";
+  const intro = "Thank you for your interest in the " + a.role + " position. As the next step, we would like you to complete a short AI-assisted interview.";
+
+  const t = ["Hi " + a.name + ",", "", intro, "",
+    "YOUR INTERVIEW DETAILS",
+    "Interview link: " + a.link,
+    "Access password: " + a.pass + " (unique to you and valid for one attempt)", "",
+    "BEFORE YOU START"];
+  EMAIL_BEFORE.forEach(function (x) { t.push("- " + x); });
+  t.push("", "PLEASE REPLY TO THIS EMAIL WITH ANSWERS TO THE FOLLOWING");
+  EMAIL_REPLY_QUESTIONS.forEach(function (x, i) { t.push((i + 1) + ". " + x); });
+  t.push("", "JOB DESCRIPTION");
+  if (jd.url) { t.push("Read the full job description here: " + jd.url); }
+  else if (jd.text) { t.push(jd.text); }
+  else { t.push("(The job description will be shared with you separately.)"); }
+  t.push("", "Regards,", sig);
+
+  const H = function (x) { return '<p style="margin:18px 0 6px;font-weight:bold;">' + escHtml(x) + '</p>'; };
+  let h = '<div style="font-family:Calibri,Arial,sans-serif;font-size:14px;line-height:1.5;color:#1f2937;">';
+  h += '<p>Hi ' + escHtml(a.name) + ',</p><p>' + escHtml(intro) + '</p>';
+  h += H("Your interview details");
+  h += '<p style="margin:4px 0;">Interview link: <a href="' + escHtml(a.link) + '">' + escHtml(a.link) + '</a></p>';
+  h += '<p style="margin:4px 0;">Access password: <b style="font-family:Consolas,monospace;">' + escHtml(a.pass) + '</b> (unique to you and valid for one attempt)</p>';
+  h += H("Before you start") + '<ul style="margin:4px 0;">' + EMAIL_BEFORE.map(function (x) { return "<li>" + escHtml(x) + "</li>"; }).join("") + "</ul>";
+  h += H("Please reply to this email with answers to the following") + '<ol style="margin:4px 0;">' + EMAIL_REPLY_QUESTIONS.map(function (x) { return "<li>" + escHtml(x) + "</li>"; }).join("") + "</ol>";
+  h += H("Job description");
+  if (jd.url) h += '<p style="margin:4px 0;"><a href="' + escHtml(jd.url) + '">Click here to read the full job description</a></p>';
+  else if (jd.text) h += '<p style="margin:4px 0;white-space:pre-wrap;">' + escHtml(jd.text) + '</p>';
+  else h += "<p>(The job description will be shared with you separately.)</p>";
+  h += '<p style="margin-top:18px;">Regards,<br>' + escHtml(sig) + "</p></div>";
+  return { subject: subject, text: t.join("\n"), html: h };
+}
+
 function buildEmail() {
   if (!lastAccess) return;
   const a = lastAccess;
-  let jd = (document.getElementById("jd-text").value || "").trim();
-  const sig = (document.getElementById("rec-name").value || "").trim() || "Recruitment Team";
+  const jd = currentJdInfo();
   const warn = document.getElementById("email-warn");
-  if (!jd) {
+  if (!jd.url && !jd.text) {
     warn.style.display = "block";
-    warn.textContent = "No job description is saved for this role, so the email says it will be shared separately. Upload the JD in the Job Description section above and this email updates automatically.";
+    warn.textContent = "No job description is saved for this role, so the email says it will be shared separately. Upload the JD file in the Job Description section above and this email updates automatically.";
+  } else if (!jd.url) {
+    warn.style.display = "block";
+    warn.textContent = "The JD text is pasted into the email. Upload the JD as a file to send a clickable link instead.";
   } else { warn.style.display = "none"; }
-
-  const lines = [
-    "Hi " + a.name + ",",
-    "",
-    "Thank you for your interest in the " + a.role + " position. As the next step, we would like you to complete a short AI-assisted interview.",
-    "",
-    "YOUR INTERVIEW DETAILS",
-    "Interview link: " + a.link,
-    "Access password: " + a.pass + " (unique to you and valid for one attempt)",
-    "",
-    "BEFORE YOU START",
-    "- Use a laptop or desktop with a working camera and microphone, in a quiet, well-lit place.",
-    "- Use a stable internet connection. Do not switch tabs or leave the window during the interview.",
-    "- The session is video and audio recorded and proctored.",
-    "- Answer honestly and with real examples from your own experience.",
-    "",
-    "PLEASE REPLY TO THIS EMAIL WITH ANSWERS TO THE FOLLOWING",
-    "1. Are you ready to come to the office in Gurgaon (Sector 74)?",
-    "2. Are you currently residing in Gurgaon, or are you willing to relocate?",
-    "3. If you are willing to relocate, please share your current full address (house/flat number, street, locality, city, state and PIN code).",
-    "4. Are you comfortable working in the US Eastern (EST) time zone? (6:30 PM to 3:30 AM IST)",
-    "",
-    "JOB DESCRIPTION",
-    jd || "(The job description will be shared with you separately.)",
-    "",
-    "Regards,",
-    sig
-  ];
+  const parts = buildEmailParts(a, jd, signatureName());
   document.getElementById("email-to").value = a.email || "";
-  document.getElementById("email-subject").value = "Interview Invitation \u2013 " + a.role + " \u2013 Next Steps";
-  document.getElementById("email-body").value = lines.join("\n");
+  document.getElementById("email-subject").value = parts.subject;
+  document.getElementById("email-body").value = parts.text;
 }
+
+// =========================================================
+// BULK INVITATIONS
+// =========================================================
+let bulk = { rows: [], bank: [], created: false, slug: "" };
+
+function setMode(mode) {
+  const bulkOn = mode === "bulk";
+  document.getElementById("tab-single").classList.toggle("active", !bulkOn);
+  document.getElementById("tab-bulk").classList.toggle("active", bulkOn);
+  document.querySelectorAll(".single-only").forEach(function (el) { el.classList.toggle("hidden", bulkOn); });
+  document.getElementById("bulk-panel").classList.toggle("hidden", !bulkOn);
+  if (bulkOn) document.getElementById("output-credentials").style.display = "none";
+}
+
+function bulkError(msg) {
+  const b = document.getElementById("bulk-error");
+  b.textContent = msg; b.style.display = msg ? "block" : "none";
+}
+
+const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
+
+function parseCandidateText(text) {
+  const rows = parseCSV(text.replace(/\t/g, ","));
+  if (!rows.length) return { people: [], skipped: [] };
+  let start = 0, ni = 0, ei = 1;
+  const head = rows[0].map(function (x) { return x.trim().toLowerCase(); });
+  if (head.some(function (x) { return x.indexOf("email") !== -1 || x === "name"; })) {
+    start = 1;
+    ni = head.findIndex(function (x) { return x.indexOf("name") !== -1; });
+    ei = head.findIndex(function (x) { return x.indexOf("email") !== -1 || x.indexOf("mail") !== -1; });
+    if (ni < 0) ni = 0;
+    if (ei < 0) ei = 1;
+  }
+  const people = [], skipped = [], seen = {};
+  rows.slice(start).forEach(function (r, i) {
+    const name = (r[ni] || "").trim(), email = (r[ei] || "").trim();
+    if (!name && !email) return;
+    if (!name) { skipped.push("Row " + (i + start + 1) + ": missing name"); return; }
+    if (!EMAIL_RE.test(email)) { skipped.push(name + ": invalid email “" + email + "”"); return; }
+    const key = email.toLowerCase();
+    if (seen[key]) { skipped.push(name + ": duplicate email " + email); return; }
+    seen[key] = true;
+    people.push({ name: name, email: email });
+  });
+  return { people: people, skipped: skipped };
+}
+
+function downloadCandidateTemplate() {
+  downloadBlob(new Blob(["﻿Name,Email\nPriya Sharma,priya@example.com\nRahul Verma,rahul@example.com\n"], { type: "text/csv" }), "candidates-template.csv");
+}
+
+function downloadBlob(blob, filename) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+}
+
+function shuffled(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; }
+  return a;
+}
+
+function bulkGroup() { return document.getElementById("bulk-group").value || ""; }
+
+function bulkRoll() {
+  const g = bulkGroup();
+  const ok = function (q) { return !g || !q.group || q.group === g; };
+  const cf = shuffled(bulk.bank.filter(function (q) { return q.category === CAT_CF && ok(q); })).slice(0, 3);
+  const tc = shuffled(bulk.bank.filter(function (q) { return q.category === CAT_TC && ok(q); })).slice(0, 3);
+  return cf.concat(tc).map(function (q) { return { category: q.category, text: q.question }; });
+}
+
+async function bulkPrepare() {
+  bulkError("");
+  const slug = document.getElementById("role-select").value;
+  const role = ROLES[slug];
+  const recEmail = document.getElementById("rec-email").value.trim();
+  if (!role || !isConfigured(role)) { bulkError("Please choose a job role whose ElevenLabs agent ID is set."); return; }
+  if (!recEmail) { bulkError("Please enter your email (for completion notifications) above."); return; }
+  const parsed = parseCandidateText(document.getElementById("bulk-text").value || "");
+  if (!parsed.people.length) { bulkError("No valid candidates found. Use one per line as: Name, Email."); return; }
+  if (parsed.people.length > 100) { bulkError("Please keep a batch to 100 candidates or fewer."); return; }
+  try {
+    const data = await api({ action: "getQuestionBank", role: slug, roleLabel: role.label, key: recruiterKey() });
+    bulk.bank = (data.questions || []).map(function (q) { return { category: q.category === CAT_CF ? CAT_CF : CAT_TC, question: q.question, group: q.group || "" }; });
+  } catch (err) { bulkError("Could not load the Question Bank: " + err.message); return; }
+  if (!bulk.bank.length) { bulkError("No questions found for " + role.label + ". Add them to the Question Bank first."); return; }
+
+  // group dropdown (recruiter roles) - must be chosen before rolling
+  const groups = [];
+  bulk.bank.forEach(function (q) { if (q.group && groups.indexOf(q.group) === -1) groups.push(q.group); });
+  const gsel = document.getElementById("bulk-group");
+  const prevG = gsel.value;
+  gsel.innerHTML = "";
+  if (groups.length) {
+    groups.forEach(function (g) { const o = document.createElement("option"); o.value = g; o.textContent = g; gsel.appendChild(o); });
+    gsel.value = groups.indexOf(prevG) !== -1 ? prevG : groups[0];
+    gsel.onchange = function () { if (!bulk.created) bulkRerollAll(); };
+    document.getElementById("bulk-group-wrap").classList.remove("hidden");
+  } else { document.getElementById("bulk-group-wrap").classList.add("hidden"); }
+
+  bulk.slug = slug; bulk.created = false;
+  bulk.rows = parsed.people.map(function (p) { return { name: p.name, email: p.email, questions: bulkRoll(), id: "", pass: "", open: false }; });
+  bulk.skipped = parsed.skipped;
+  document.getElementById("bulk-export").classList.add("hidden");
+  document.getElementById("bulk-review").classList.remove("hidden");
+  document.getElementById("bulk-create-btn").disabled = false;
+  document.getElementById("bulk-create-btn").textContent = "3. Create IDs & passwords";
+  renderBulkTable();
+}
+
+function bulkRerollAll() {
+  if (bulk.created) return;
+  bulk.rows.forEach(function (r) { r.questions = bulkRoll(); });
+  renderBulkTable();
+}
+
+function jdLinkNote() {
+  const jd = currentJdInfo();
+  if (jd.url) return "JD link: ready (clickable in every email).";
+  if (jd.text) return "JD: no file link, so the JD text will be pasted into each email. Upload the JD file above to send a link instead.";
+  return "JD: none saved for this role, so the email will say it is shared separately.";
+}
+
+function renderBulkTable() {
+  const wrap = document.getElementById("bulk-table");
+  wrap.innerHTML = "";
+  document.getElementById("bulk-reroll-all").style.display = bulk.created ? "none" : "";
+  const sum = document.getElementById("bulk-summary");
+  sum.textContent = bulk.rows.length + " candidate(s). " + jdLinkNote() +
+    (bulk.skipped && bulk.skipped.length ? " Skipped " + bulk.skipped.length + ": " + bulk.skipped.slice(0, 5).join("; ") + (bulk.skipped.length > 5 ? "..." : "") : "");
+  const tbl = document.createElement("table");
+  tbl.className = "bulk-tbl";
+  tbl.innerHTML = "<thead><tr><th>#</th><th>Name</th><th>Email</th><th>ID</th><th>Password</th><th></th></tr></thead>";
+  const tb = document.createElement("tbody");
+  bulk.rows.forEach(function (r, i) {
+    const tr = document.createElement("tr");
+    const cells = [String(i + 1), r.name, r.email, r.id || "—", r.pass || "—"];
+    cells.forEach(function (c, ci) { const td = document.createElement("td"); td.textContent = c; if (ci === 4 && r.pass) td.className = "mono"; tr.appendChild(td); });
+    const act = document.createElement("td"); act.className = "bulk-acts";
+    const view = document.createElement("button"); view.className = "small"; view.textContent = r.open ? "Hide questions" : "Questions";
+    view.onclick = function () { r.open = !r.open; renderBulkTable(); };
+    act.appendChild(view);
+    if (!bulk.created) {
+      const re = document.createElement("button"); re.className = "small"; re.textContent = "Re-roll";
+      re.onclick = function () { r.questions = bulkRoll(); renderBulkTable(); };
+      const rm = document.createElement("button"); rm.className = "small rmb"; rm.textContent = "Remove";
+      rm.onclick = function () { bulk.rows.splice(i, 1); if (!bulk.rows.length) document.getElementById("bulk-review").classList.add("hidden"); renderBulkTable(); };
+      act.appendChild(re); act.appendChild(rm);
+    } else {
+      const cp = document.createElement("button"); cp.className = "small"; cp.textContent = "Copy email";
+      cp.onclick = function () { copyPlain(bulkEmailFor(r).text, cp); };
+      act.appendChild(cp);
+    }
+    tr.appendChild(act); tb.appendChild(tr);
+    if (r.open) {
+      const dr = document.createElement("tr"); const dt = document.createElement("td"); dt.colSpan = 6; dt.className = "bulk-q";
+      r.questions.forEach(function (q, qi) {
+        const row = document.createElement("div"); row.className = "bulk-qrow";
+        const b = document.createElement("span"); b.className = "qb-badge " + (q.category === CAT_CF ? "cf" : "tc"); b.textContent = q.category === CAT_CF ? "CULTURE" : "TECH";
+        const ta = document.createElement("textarea"); ta.value = q.text; ta.disabled = bulk.created;
+        ta.addEventListener("input", function () { q.text = ta.value; autosize(ta); });
+        row.appendChild(b); row.appendChild(ta); dt.appendChild(row);
+        setTimeout(function () { autosize(ta); }, 0);
+      });
+      dr.appendChild(dt); tb.appendChild(dr);
+    }
+  });
+  tbl.appendChild(tb); wrap.appendChild(tbl);
+}
+
+function copyPlain(text, btn) {
+  const done = function () { const o = btn.textContent; btn.textContent = "Copied ✓"; setTimeout(function () { btn.textContent = o; }, 1500); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(function () {});
+}
+
+async function bulkCreate() {
+  if (bulk.created || !bulk.rows.length) return;
+  bulkError("");
+  const role = ROLES[bulk.slug];
+  const empty = bulk.rows.find(function (r) { return r.questions.some(function (q) { return !q.text.trim(); }); });
+  if (empty) { bulkError("A question for " + empty.name + " is empty. Fill it in or re-roll."); return; }
+  const btn = document.getElementById("bulk-create-btn");
+  btn.disabled = true; btn.textContent = "Creating...";
+  try {
+    const data = await api({
+      action: "createQBSessionsBulk", key: recruiterKey(), role: bulk.slug, roleLabel: role.label,
+      recruiterEmail: document.getElementById("rec-email").value.trim(),
+      jd: currentJdInfo().text,
+      candidates: bulk.rows.map(function (r) { return { name: r.name, email: r.email, questions: r.questions.map(function (q) { return q.text.trim(); }) }; })
+    });
+    (data.results || []).forEach(function (res) { const r = bulk.rows[res.index]; if (r) { r.id = res.sessionId; r.pass = res.passcode; } });
+    if (bulk.rows.some(function (r) { return !r.pass; })) throw new Error("The server did not return a password for every candidate. Check the Sessions sheet.");
+    bulk.created = true;
+    try { localStorage.setItem("recruiterEmail", document.getElementById("rec-email").value.trim()); } catch (e) {}
+    btn.textContent = "Created ✓";
+    document.getElementById("bulk-export").classList.remove("hidden");
+    renderBulkTable();
+  } catch (err) {
+    btn.disabled = false; btn.textContent = "3. Create IDs & passwords";
+    bulkError("Could not create access: " + err.message);
+  }
+}
+
+function bulkEmailFor(r) {
+  return buildEmailParts({ name: r.name, role: ROLES[bulk.slug].label, link: roleLink(bulk.slug), pass: r.pass }, currentJdInfo(), signatureName());
+}
+
+// ---- exports ----
+function csvCell(v) { v = String(v == null ? "" : v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+
+function downloadMergeCsv() {
+  const jd = currentJdInfo();
+  const head = ["Name", "Email", "Subject", "Body", "Role", "Interview Link", "Password", "Session ID", "JD Link", "Questions"];
+  const lines = [head.join(",")];
+  bulk.rows.forEach(function (r) {
+    const p = bulkEmailFor(r);
+    lines.push([r.name, r.email, p.subject, p.text, ROLES[bulk.slug].label, roleLink(bulk.slug), r.pass, r.id, jd.url,
+      r.questions.map(function (q, i) { return (i + 1) + ". " + q.text; }).join("\n")].map(csvCell).join(","));
+  });
+  downloadBlob(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }), "interview-invites-" + bulk.slug + ".csv");
+}
+
+function utf8(str) { return new TextEncoder().encode(str); }
+function b64FromBytes(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+function encHeader(s) { return /^[\x20-\x7E]*$/.test(s) ? s : "=?UTF-8?B?" + b64FromBytes(utf8(s)) + "?="; }
+
+function buildEml(r) {
+  const p = bulkEmailFor(r);
+  const b64 = b64FromBytes(utf8(p.html)).replace(/(.{76})/g, "$1\r\n");
+  const toName = r.name.replace(/[\r\n"]/g, " ");
+  const toDisp = /^[\x20-\x7E]*$/.test(toName) ? '"' + toName + '"' : encHeader(toName);
+  return [
+    "To: " + toDisp + " <" + r.email + ">",
+    "Subject: " + encHeader(p.subject),
+    "X-Unsent: 1",
+    "MIME-Version: 1.0",
+    "Content-Type: text/html; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "", b64, ""
+  ].join("\r\n");
+}
+
+// Minimal ZIP writer (no compression) - no external library needed
+const CRC_TABLE = (function () { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; } return t; })();
+function crc32(bytes) { let c = 0xFFFFFFFF; for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+
+function makeZip(files) { // files: [{name, bytes}]
+  const chunks = [], central = []; let offset = 0;
+  const d = new Date();
+  const dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  const dosDate = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  files.forEach(function (f) {
+    const nameB = utf8(f.name), crc = crc32(f.bytes), size = f.bytes.length;
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+    lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true); lh.setUint32(14, crc, true);
+    lh.setUint32(18, size, true); lh.setUint32(22, size, true); lh.setUint16(26, nameB.length, true); lh.setUint16(28, 0, true);
+    chunks.push(new Uint8Array(lh.buffer), nameB, f.bytes);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+    ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true); ch.setUint32(16, crc, true);
+    ch.setUint32(20, size, true); ch.setUint32(24, size, true); ch.setUint16(28, nameB.length, true);
+    ch.setUint32(42, offset, true);
+    central.push(new Uint8Array(ch.buffer), nameB);
+    offset += 30 + nameB.length + size;
+  });
+  let cdSize = 0; central.forEach(function (c) { cdSize += c.length; });
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+  return new Blob(chunks.concat(central, [new Uint8Array(end.buffer)]), { type: "application/zip" });
+}
+
+function downloadEmlZip() {
+  const used = {};
+  const files = bulk.rows.map(function (r, i) {
+    let base = String(i + 1).padStart(2, "0") + " " + r.name.replace(/[^\p{L}\p{N} ._-]/gu, "").trim().slice(0, 40);
+    if (used[base]) base += " " + r.id; used[base] = true;
+    return { name: base + ".eml", bytes: utf8(buildEml(r)) };
+  });
+  downloadBlob(makeZip(files), "interview-email-drafts-" + bulk.slug + ".zip");
+}
+
 
 function copyField(id, btn) {
   const el = document.getElementById(id);
