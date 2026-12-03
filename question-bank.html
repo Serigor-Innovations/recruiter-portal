@@ -309,6 +309,9 @@
   .qb-head { background:#fff; }
   .qb-col h4 { font-size:12px; margin-bottom:6px; }
   .qb-badge { min-width:58px; text-align:center; box-sizing:border-box; }
+  .jd-state { padding:10px 12px; border-radius:8px; font-size:13px; font-weight:600; }
+  .jd-state.ok { background:#F0FDF4; border:1px solid #BBF7D0; color:#166534; }
+  .jd-state.none { background:#FFFBEB; border:1px solid #FDE68A; color:#92400E; }
   .jd-tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; }
   .jd-tools select { flex:1; min-width:220px; width:auto; }
   .jd-tools button { width:auto; margin:0; padding:9px 14px; font-size:13px; }
@@ -344,18 +347,18 @@
 
     <details id="ctx-details" style="margin-top:20px;" open>
       <summary style="cursor:pointer; font-weight:600; font-size:14px; color:var(--portal-primary);">Optional: add Job Description &amp; Candidate Resume (for AI-personalised questions)</summary>
-      <label>Job Description</label>
-      <div class="jd-tools">
-        <select id="jd-saved" onchange="applySavedJD()"><option value="">Saved job descriptions for this role...</option></select>
-        <button class="secondary" id="jd-del-btn" onclick="deleteSavedJD()" style="display:none;">Delete saved</button>
-      </div>
+      <label>Job Description <span id="jd-role-name" style="font-weight:500;color:#64748B;"></span></label>
+      <div id="jd-state" class="jd-state"></div>
       <div class="file-drop-zone" id="jd-drop" style="margin-top:8px;">
-        Upload a JD (.docx, .pdf, .txt) &mdash; drag it here or <label for="jd-file">choose a file</label>
+        <span id="jd-drop-label">Upload the JD for this role (PDF, .docx or .txt)</span> &mdash; drag it here or <label for="jd-file">choose a file</label>
         <input type="file" id="jd-file" accept=".docx,.pdf,.txt,.md">
       </div>
       <div class="file-status" id="jd-status"></div>
-      <textarea id="jd-text" placeholder="...or paste the job description here" style="height:160px;"></textarea>
-      <div class="jd-tools"><button class="secondary" onclick="saveTypedJD()">Save this JD to the dropdown</button><span class="hint" style="margin:0;">Uploaded JDs are saved automatically for this role.</span></div>
+      <details id="jd-edit" style="margin-top:8px;">
+        <summary style="cursor:pointer;font-size:13px;font-weight:600;color:#2563EB;">View, edit or paste the JD text</summary>
+        <textarea id="jd-text" placeholder="The saved job description appears here. You can also paste one." style="height:200px;"></textarea>
+        <div class="jd-tools"><button class="secondary" onclick="saveTypedJD()">Save changes to this role&rsquo;s JD</button><button class="secondary" id="jd-del-btn" onclick="deleteSavedJD()" style="display:none;">Remove saved JD</button></div>
+      </details>
       <label>Candidate Resume</label>
       <textarea id="resume-text" placeholder="Paste the candidate's resume text..."></textarea>
       <div class="hint">Used only to suggest extra questions; you review and choose which to keep. The text is sent to Google's Gemini through your own Apps Script and saved with the candidate's session row.</div>
@@ -1173,7 +1176,7 @@ function showGenerateError(message) {
 // ---------------------------------------------------------
 // SAVED JOB DESCRIPTIONS (per role) + file upload
 // ---------------------------------------------------------
-let savedJDs = [];
+let currentJD = null; // the one saved JD for the selected role
 
 function jdStatus(msg, kind) {
   const st = document.getElementById("jd-status");
@@ -1181,61 +1184,68 @@ function jdStatus(msg, kind) {
   st.textContent = msg;
 }
 
-async function loadSavedJDs(selectName) {
+function renderJdState() {
   const slug = document.getElementById("role-select").value;
   const role = ROLES[slug];
-  const sel = document.getElementById("jd-saved");
-  sel.innerHTML = '<option value="">Saved job descriptions for this role...</option>';
-  document.getElementById("jd-del-btn").style.display = "none";
-  savedJDs = [];
+  document.getElementById("jd-role-name").textContent = role ? "\u2014 " + role.label : "";
+  const box = document.getElementById("jd-state");
+  const del = document.getElementById("jd-del-btn");
+  if (currentJD) {
+    const when = currentJD.added ? " (saved " + new Date(currentJD.added).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) + ")" : "";
+    box.className = "jd-state ok";
+    box.textContent = "\u2713 Saved JD in use for this role" + when + " \u2014 it is used automatically in the email and for AI questions. Upload a new file only to replace it.";
+    del.style.display = "";
+    document.getElementById("jd-drop-label").textContent = "Replace with a new JD (PDF, .docx or .txt)";
+  } else {
+    box.className = "jd-state none";
+    box.textContent = "No JD saved for this role yet. Upload it once below and it will be remembered.";
+    del.style.display = "none";
+    document.getElementById("jd-drop-label").textContent = "Upload the JD for this role (PDF, .docx or .txt)";
+  }
+}
+
+async function loadSavedJDs() {
+  const slug = document.getElementById("role-select").value;
+  const role = ROLES[slug];
+  currentJD = null;
+  document.getElementById("jd-text").value = "";
+  renderJdState();
   if (!role) return;
   try {
     const data = await api({ action: "listJDs", role: slug, roleLabel: role.label, key: recruiterKey() });
-    savedJDs = data.jds || [];
-    savedJDs.forEach(function (j, i) {
-      const o = document.createElement("option"); o.value = String(i); o.textContent = j.name; sel.appendChild(o);
-    });
-    if (selectName) {
-      const idx = savedJDs.findIndex(function (j) { return j.name === selectName; });
-      if (idx >= 0) { sel.value = String(idx); applySavedJD(); }
-    }
-  } catch (e) { /* bank/JD list is optional; the page still works without it */ }
+    if (document.getElementById("role-select").value !== slug) return; // role changed while loading
+    const list = data.jds || [];
+    currentJD = list.length ? list[list.length - 1] : null; // newest saved one
+    if (currentJD) document.getElementById("jd-text").value = currentJD.text;
+  } catch (e) { /* the JD store is optional; the page still works without it */ }
+  renderJdState();
+  buildEmail();
 }
 
-function applySavedJD() {
-  const sel = document.getElementById("jd-saved");
-  const j = sel.value === "" ? null : savedJDs[parseInt(sel.value, 10)];
-  document.getElementById("jd-del-btn").style.display = j ? "" : "none";
-  if (j) { document.getElementById("jd-text").value = j.text; buildEmail(); }
-}
-
-async function deleteSavedJD() {
-  const sel = document.getElementById("jd-saved");
-  const j = sel.value === "" ? null : savedJDs[parseInt(sel.value, 10)];
-  if (!j) return;
-  const btn = document.getElementById("jd-del-btn");
-  if (btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "Sure?"; setTimeout(function () { btn.dataset.sure = ""; btn.textContent = "Delete saved"; }, 3000); return; }
-  try {
-    await api({ action: "deleteJD", key: recruiterKey(), row: j.row, name: j.name });
-    document.getElementById("jd-text").value = "";
-    jdStatus("Deleted \u201c" + j.name + "\u201d from the saved list.", "success");
-    await loadSavedJDs();
-  } catch (err) { jdStatus("Could not delete: " + err.message, "error"); }
-  btn.dataset.sure = ""; btn.textContent = "Delete saved";
-}
-
-async function persistJD(name, text) {
+// One JD per role: it is always saved under the ROLE's name (never taken from the file's text).
+async function persistJD(text) {
   const slug = document.getElementById("role-select").value;
-  await api({ action: "saveJD", key: recruiterKey(), role: slug, name: name, text: text });
-  await loadSavedJDs(name);
+  await api({ action: "saveJD", key: recruiterKey(), role: slug, name: ROLES[slug].label, text: text });
+  await loadSavedJDs();
 }
 
 function saveTypedJD() {
   const text = (document.getElementById("jd-text").value || "").trim();
   if (!text) { jdStatus("Paste or upload a job description first.", "error"); return; }
-  const name = text.split(/\r?\n/)[0].trim().slice(0, 60) || (ROLES[document.getElementById("role-select").value].label + " JD");
-  persistJD(name, text).then(function () { jdStatus("Saved as \u201c" + name + "\u201d. It is now in the dropdown.", "success"); })
+  persistJD(text).then(function () { jdStatus("Saved. This is now the JD for this role.", "success"); })
     .catch(function (err) { jdStatus("Could not save: " + err.message, "error"); });
+}
+
+async function deleteSavedJD() {
+  if (!currentJD) return;
+  const btn = document.getElementById("jd-del-btn");
+  if (btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "Sure?"; setTimeout(function () { btn.dataset.sure = ""; btn.textContent = "Remove saved JD"; }, 3000); return; }
+  try {
+    await api({ action: "deleteJD", key: recruiterKey(), row: currentJD.row, name: currentJD.name });
+    jdStatus("Removed the saved JD for this role.", "success");
+    await loadSavedJDs();
+  } catch (err) { jdStatus("Could not remove: " + err.message, "error"); }
+  btn.dataset.sure = ""; btn.textContent = "Remove saved JD";
 }
 
 function loadScriptOnce(url) {
@@ -1272,15 +1282,15 @@ async function extractFileText(file) {
 
 async function handleJdFile(file) {
   if (!file) return;
+  const slug = document.getElementById("role-select").value;
   jdStatus("Reading " + file.name + "...", "");
   try {
     const text = (await extractFileText(file)).replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim();
     if (!text) throw new Error("No readable text found in that file (scanned PDFs can't be read). Paste the text instead.");
+    if (document.getElementById("role-select").value !== slug) throw new Error("You changed the job role while the file was loading. Please upload again.");
     document.getElementById("jd-text").value = text;
-    const name = file.name.replace(/\.[^.]+$/, "").slice(0, 100);
-    await persistJD(name, text);
-    buildEmail();
-    jdStatus("Uploaded and saved as \u201c" + name + "\u201d. It will appear in this role's dropdown from now on.", "success");
+    await persistJD(text);
+    jdStatus("Uploaded and saved for " + ROLES[slug].label + ". It will be used automatically from now on.", "success");
   } catch (err) { jdStatus(err.message, "error"); }
 }
 
@@ -1290,7 +1300,7 @@ document.addEventListener("DOMContentLoaded", function () {
   zone.addEventListener("dragover", function (e) { e.preventDefault(); zone.classList.add("dragover"); });
   zone.addEventListener("dragleave", function () { zone.classList.remove("dragover"); });
   zone.addEventListener("drop", function (e) { e.preventDefault(); zone.classList.remove("dragover"); handleJdFile(e.dataTransfer.files[0]); });
-  document.getElementById("role-select").addEventListener("change", function () { document.getElementById("jd-text").value = ""; jdStatus("", ""); loadSavedJDs(); });
+  document.getElementById("role-select").addEventListener("change", function () { jdStatus("", ""); loadSavedJDs(); });
 });
 
 let lastAccess = null;
@@ -1299,15 +1309,11 @@ function buildEmail() {
   if (!lastAccess) return;
   const a = lastAccess;
   let jd = (document.getElementById("jd-text").value || "").trim();
-  if (!jd) { // fall back to the job description picked in the dropdown
-    const sv = document.getElementById("jd-saved").value;
-    if (sv !== "" && savedJDs[parseInt(sv, 10)]) jd = savedJDs[parseInt(sv, 10)].text.trim();
-  }
   const sig = (document.getElementById("rec-name").value || "").trim() || "Recruitment Team";
   const warn = document.getElementById("email-warn");
   if (!jd) {
     warn.style.display = "block";
-    warn.textContent = "No job description is selected, so the email says it will be shared separately. Pick a saved JD (or upload/paste one) in the Job Description section above and this email updates automatically.";
+    warn.textContent = "No job description is saved for this role, so the email says it will be shared separately. Upload the JD in the Job Description section above and this email updates automatically.";
   } else { warn.style.display = "none"; }
 
   const lines = [
@@ -1423,7 +1429,7 @@ async function verifyAndProceed() {
     try { data = JSON.parse(text); } catch (e) { throw new Error("Could not reach the server. Please check your connection and try again."); }
     if (!data.success) throw new Error(data.error || "Verification failed.");
 
-    sessionData = { id: data.sessionId, name: data.candidateName || "", c: data.roleLabel || role.label, questions: data.questions || "" };
+    sessionData = { id: data.sessionId, name: data.candidateName || "", c: data.roleLabel || role.label, questions: data.questions || "", jd: data.jd || "" };
     document.getElementById("candidate-auth-view").classList.add("hidden");
     document.getElementById("rules-view").classList.remove("hidden");
   } catch (err) {
@@ -1479,7 +1485,7 @@ function loadElevenLabsWidget() {
     candidate_name: sessionData.name || "Candidate",
     role: role.label,
     company_info: role.label,
-    job_description: role.label + " position",
+    job_description: (sessionData.jd && sessionData.jd.trim()) ? sessionData.jd : (role.label + " position"),
     candidate_resume: "Not provided",
     interview_questions: sessionData.questions || "Use the questions already configured in your instructions.",
     client_industry: "Not specified",
