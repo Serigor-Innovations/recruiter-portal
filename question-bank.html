@@ -369,15 +369,20 @@
       <summary style="cursor:pointer; font-weight:600; font-size:14px; color:var(--portal-primary);">Optional: add Job Description &amp; Candidate Resume (for AI-personalised questions)</summary>
       <label>Job Description <span id="jd-role-name" style="font-weight:500;color:#64748B;"></span></label>
       <div id="jd-state" class="jd-state"></div>
-      <div class="file-drop-zone" id="jd-drop" style="margin-top:8px;">
-        <span id="jd-drop-label">Upload the JD for this role (PDF, .docx or .txt)</span> &mdash; drag it here or <label for="jd-file">choose a file</label>
-        <input type="file" id="jd-file" accept=".docx,.pdf,.txt,.md">
+      <div class="jd-tools" style="margin-top:8px;">
+        <input type="url" id="jd-link" placeholder="Paste this role's Google Drive JD link (https://drive.google.com/...)" style="flex:1; min-width:260px;">
+        <button id="jd-link-btn" onclick="saveJdLink()">Save link</button>
       </div>
+      <div class="hint">Set the link once per role. It goes into every email as a clickable &ldquo;read the full job description&rdquo; link. In Drive, make sure the file&rsquo;s sharing is &ldquo;Anyone with the link can view&rdquo;.</div>
       <div class="file-status" id="jd-status"></div>
       <details id="jd-edit" style="margin-top:8px;">
-        <summary style="cursor:pointer;font-size:13px;font-weight:600;color:#2563EB;">View, edit or paste the JD text</summary>
-        <textarea id="jd-text" placeholder="The saved job description appears here. You can also paste one." style="height:200px;"></textarea>
-        <div class="jd-tools"><button class="secondary" onclick="saveTypedJD()">Save changes to this role&rsquo;s JD</button><button class="secondary" id="jd-del-btn" onclick="deleteSavedJD()" style="display:none;">Remove saved JD</button></div>
+        <summary style="cursor:pointer;font-size:13px;font-weight:600;color:#2563EB;">Optional: JD text (used for AI-suggested questions and the interviewer&rsquo;s background)</summary>
+        <div class="file-drop-zone" id="jd-drop" style="margin-top:8px;">
+          <span id="jd-drop-label">Upload a JD file to read its text</span> &mdash; drag it here or <label for="jd-file">choose a file</label>
+          <input type="file" id="jd-file" accept=".docx,.pdf,.txt,.md">
+        </div>
+        <textarea id="jd-text" placeholder="Paste or upload the JD text here (optional)" style="height:200px;margin-top:8px;"></textarea>
+        <div class="jd-tools"><button class="secondary" onclick="saveTypedJD()">Save JD text for this role</button><button class="secondary" id="jd-del-btn" onclick="deleteSavedJD()" style="display:none;">Remove saved JD (text and link)</button></div>
       </details>
       <label>Candidate Resume</label>
       <textarea id="resume-text" placeholder="Paste the candidate's resume text..."></textarea>
@@ -1257,24 +1262,21 @@ function renderJdState() {
   document.getElementById("jd-role-name").textContent = role ? "\u2014 " + role.label : "";
   const box = document.getElementById("jd-state");
   const del = document.getElementById("jd-del-btn");
-  if (currentJD) {
-    const when = currentJD.added ? " (saved " + new Date(currentJD.added).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) + ")" : "";
+  box.innerHTML = "";
+  const hasLink = !!(currentJD && currentJD.fileUrl);
+  const hasText = !!(currentJD && currentJD.text);
+  document.getElementById("jd-link").value = hasLink ? currentJD.fileUrl : "";
+  if (hasLink) {
     box.className = "jd-state ok";
-    box.textContent = "\u2713 Saved JD in use for this role" + when + " \u2014 used automatically in the emails and for AI questions. Upload a new file only to replace it. ";
-    if (currentJD.fileUrl) {
-      const a = document.createElement("a"); a.href = currentJD.fileUrl; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Open the JD link candidates will see";
-      box.appendChild(a);
-    } else {
-      box.appendChild(document.createTextNode("(No file link yet: upload the JD file to give candidates a clickable link.)"));
-    }
-    del.style.display = "";
-    document.getElementById("jd-drop-label").textContent = "Replace with a new JD (PDF, .docx or .txt)";
+    box.appendChild(document.createTextNode("\u2713 JD link saved for this role and used automatically in every email. "));
+    const a = document.createElement("a"); a.href = currentJD.fileUrl; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Open link to test it";
+    box.appendChild(a);
   } else {
     box.className = "jd-state none";
-    box.textContent = "No JD saved for this role yet. Upload it once below and it will be remembered.";
-    del.style.display = "none";
-    document.getElementById("jd-drop-label").textContent = "Upload the JD for this role (PDF, .docx or .txt)";
+    box.textContent = hasText ? "No JD link saved for this role, so the JD text will be pasted into the emails. Add the Drive link below to send a link instead."
+                              : "No JD saved for this role yet. Paste its Google Drive link below once and it will be remembered.";
   }
+  del.style.display = hasText ? "" : "none";
 }
 
 async function loadSavedJDs() {
@@ -1302,23 +1304,37 @@ async function persistJD(text, textEdited) {
   await loadSavedJDs();
 }
 
+async function saveJdLink() {
+  const slug = document.getElementById("role-select").value;
+  const url = (document.getElementById("jd-link").value || "").trim();
+  if (url && !/^https:\/\/\S+$/i.test(url)) { jdStatus("The link must start with https://", "error"); return; }
+  const btn = document.getElementById("jd-link-btn");
+  btn.disabled = true;
+  try {
+    await api({ action: "saveJDLink", key: recruiterKey(), role: slug, name: ROLES[slug].label, url: url });
+    await loadSavedJDs();
+    jdStatus(url ? "Link saved for " + ROLES[slug].label + ". It will be used automatically." : "Link removed for " + ROLES[slug].label + ".", "success");
+  } catch (err) { jdStatus("Could not save the link: " + err.message, "error"); }
+  btn.disabled = false;
+}
+
 function saveTypedJD() {
   const text = (document.getElementById("jd-text").value || "").trim();
   if (!text) { jdStatus("Paste or upload a job description first.", "error"); return; }
-  persistJD(text, true).then(function () { jdStatus("Saved. If this role had a JD file link, it was removed because the text changed; upload the JD file again to restore the link.", "success"); })
+  persistJD(text, false).then(function () { jdStatus("JD text saved for this role.", "success"); })
     .catch(function (err) { jdStatus("Could not save: " + err.message, "error"); });
 }
 
 async function deleteSavedJD() {
   if (!currentJD) return;
   const btn = document.getElementById("jd-del-btn");
-  if (btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "Sure?"; setTimeout(function () { btn.dataset.sure = ""; btn.textContent = "Remove saved JD"; }, 3000); return; }
+  if (btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "Sure?"; setTimeout(function () { btn.dataset.sure = ""; btn.textContent = "Remove saved JD (text and link)"; }, 3000); return; }
   try {
     await api({ action: "deleteJD", key: recruiterKey(), row: currentJD.row, name: currentJD.name });
-    jdStatus("Removed the saved JD for this role.", "success");
+    jdStatus("Removed the saved JD text and link for this role.", "success");
     await loadSavedJDs();
   } catch (err) { jdStatus("Could not remove: " + err.message, "error"); }
-  btn.dataset.sure = ""; btn.textContent = "Remove saved JD";
+  btn.dataset.sure = ""; btn.textContent = "Remove saved JD (text and link)";
 }
 
 function loadScriptOnce(url) {
@@ -1363,16 +1379,7 @@ async function handleJdFile(file) {
     if (document.getElementById("role-select").value !== slug) throw new Error("You changed the job role while the file was loading. Please upload again.");
     document.getElementById("jd-text").value = text;
     await persistJD(text, false);
-    jdStatus("Text saved. Creating the shareable link...", "");
-    try {
-      if (file.size > 7 * 1024 * 1024) throw new Error("File is over 7 MB.");
-      await api({ action: "uploadJDFile", key: recruiterKey(), role: slug, name: ROLES[slug].label, filename: file.name,
-                  mime: file.type || "application/octet-stream", data: await blobToBase64(file) });
-      await loadSavedJDs();
-      jdStatus("Uploaded and saved for " + ROLES[slug].label + ", with a view-only link for candidates. It will be used automatically from now on.", "success");
-    } catch (upErr) {
-      jdStatus("The JD text was saved, but the link could not be created: " + upErr.message, "error");
-    }
+    jdStatus("JD text read and saved for " + ROLES[slug].label + ". Your Drive link (above) is still what candidates see.", "success");
   } catch (err) { jdStatus(err.message, "error"); }
 }
 
