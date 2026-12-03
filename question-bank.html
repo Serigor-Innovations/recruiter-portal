@@ -293,6 +293,25 @@
   .qb-card textarea.inline { min-height:56px; }
   .qb-card .grp { font-size:10px; color:#64748B; display:block; margin-top:2px; }
   .qb-search { margin:8px 0 0; padding:8px 10px; font-size:13px; }
+
+  /* ===== UI REFRESH ===== */
+  .container:not(.focus-mode) { max-width: 880px; }
+  .qb-modal { max-width: min(1400px, 98vw); height: 94vh; max-height: 94vh; }
+  .qb-body { grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); }
+  .qb-col { padding: 18px 22px; }
+  .qb-col + .qb-col { background:#F8FAFC; }
+  .qb-card { align-items:flex-start; padding:11px 12px; gap:10px; }
+  .qb-card .qtext { flex:1; min-width:0; width:100%; }
+  .qb-card textarea { width:100% !important; box-sizing:border-box; resize:none; overflow:hidden; min-height:42px; font-size:13.5px; line-height:1.5; padding:8px 10px; border:1px solid #E2E8F0; border-radius:8px; background:#fff; }
+  .qb-card textarea:focus { border-color:#2563EB; box-shadow:0 0 0 3px rgba(37,99,235,.12); }
+  .qb-card .acts { display:flex; gap:6px; flex-shrink:0; }
+  .qb-drop { min-height:160px; }
+  .qb-head { background:#fff; }
+  .qb-col h4 { font-size:12px; margin-bottom:6px; }
+  .qb-badge { min-width:58px; text-align:center; box-sizing:border-box; }
+  .jd-tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+  .jd-tools select { flex:1; min-width:220px; width:auto; }
+  .jd-tools button { width:auto; margin:0; padding:9px 14px; font-size:13px; }
 </style>
 </head>
 <body>
@@ -323,10 +342,20 @@
     <label>Your Name (for the email signature)</label>
     <input type="text" id="rec-name" placeholder="e.g. Anita Verma, Talent Acquisition">
 
-    <details id="ctx-details" style="margin-top:20px;">
+    <details id="ctx-details" style="margin-top:20px;" open>
       <summary style="cursor:pointer; font-weight:600; font-size:14px; color:var(--portal-primary);">Optional: add Job Description &amp; Candidate Resume (for AI-personalised questions)</summary>
       <label>Job Description</label>
-      <textarea id="jd-text" placeholder="Paste the job description..."></textarea>
+      <div class="jd-tools">
+        <select id="jd-saved" onchange="applySavedJD()"><option value="">Saved job descriptions for this role...</option></select>
+        <button class="secondary" id="jd-del-btn" onclick="deleteSavedJD()" style="display:none;">Delete saved</button>
+      </div>
+      <div class="file-drop-zone" id="jd-drop" style="margin-top:8px;">
+        Upload a JD (.docx, .pdf, .txt) &mdash; drag it here or <label for="jd-file">choose a file</label>
+        <input type="file" id="jd-file" accept=".docx,.pdf,.txt,.md">
+      </div>
+      <div class="file-status" id="jd-status"></div>
+      <textarea id="jd-text" placeholder="...or paste the job description here" style="height:160px;"></textarea>
+      <div class="jd-tools"><button class="secondary" onclick="saveTypedJD()">Save this JD to the dropdown</button><span class="hint" style="margin:0;">Uploaded JDs are saved automatically for this role.</span></div>
       <label>Candidate Resume</label>
       <textarea id="resume-text" placeholder="Paste the candidate's resume text..."></textarea>
       <div class="hint">Used only to suggest extra questions; you review and choose which to keep. The text is sent to Google's Gemini through your own Apps Script and saved with the candidate's session row.</div>
@@ -477,7 +506,7 @@
       </div>
       <div class="qb-col">
         <h4>Selected for this interview (<span id="qb-count">0</span>)</h4>
-        <div class="hint">Edit any question\u2019s wording directly, cut with &#10005;, reorder with the arrows, or drag more in from the bank.</div>
+        <div class="hint">Edit any question&rsquo;s wording directly, cut with &#10005;, reorder with the arrows, or drag more in from the bank.</div>
         <div class="qb-drop" id="qb-drop"></div>
         <div class="qb-ai">
           <div style="font-size:12px;font-weight:700;color:#6D28D9;">&#10024; Personalise with AI (from resume &amp; JD)</div>
@@ -579,6 +608,7 @@ function initRecruiterMode() {
   try { const n = localStorage.getItem("recruiterName"); if (n) document.getElementById("rec-name").value = n; } catch (e) {}
   try { const k = localStorage.getItem("recruiterKey"); if (k) { document.getElementById("rec-key").value = k; document.getElementById("key-wrap").classList.remove("hidden"); } } catch (e) {}
   renderRoleLinks();
+  loadSavedJDs();
 }
 
 function renderRoleLinks() {
@@ -687,6 +717,7 @@ async function openBank() {
     document.getElementById("qb-search").value = "";
     document.getElementById("qb-overlay").classList.add("open");
     renderBank(); renderSelected();
+    setTimeout(autosizeAll, 0);
   } catch (err) {
     showGenerateError("Could not load the Question Bank: " + err.message);
   } finally {
@@ -757,7 +788,7 @@ function makeCard(q, mode) {
     lab.appendChild(cb);
     lab.appendChild(document.createTextNode(q.custom ? " Also save to Question Bank" : " Save my edited version as a new bank question"));
     const refresh = function () { lab.style.display = (q.custom || q.text.trim() !== q.question) ? "flex" : "none"; };
-    text.addEventListener("input", function () { q.text = text.value; refresh(); });
+    text.addEventListener("input", function () { q.text = text.value; refresh(); autosize(text); });
     refresh();
     wrap.appendChild(text); wrap.appendChild(lab);
     card.appendChild(wrap);
@@ -788,7 +819,9 @@ function makeCard(q, mode) {
       if (del.dataset.sure !== "1") { del.dataset.sure = "1"; del.textContent = "Sure?"; setTimeout(function () { del.dataset.sure = ""; del.textContent = "Del"; }, 3000); return; }
       deleteBankQuestion(q);
     };
-    card.appendChild(add); card.appendChild(ed); card.appendChild(del);
+    const bacts = document.createElement("div"); bacts.className = "acts";
+    bacts.appendChild(add); bacts.appendChild(ed); bacts.appendChild(del);
+    card.appendChild(bacts);
   } else {
     const up = document.createElement("button"); up.className = "mv"; up.textContent = "▲"; up.title = "Move up";
     up.onclick = function () { moveQuestion(q.id, -1); };
@@ -796,7 +829,9 @@ function makeCard(q, mode) {
     dn.onclick = function () { moveQuestion(q.id, 1); };
     const rm = document.createElement("button"); rm.className = "rm"; rm.textContent = "✕"; rm.title = "Remove (cut)";
     rm.onclick = function () { removeQuestion(q.id); };
-    card.appendChild(up); card.appendChild(dn); card.appendChild(rm);
+    const acts = document.createElement("div"); acts.className = "acts";
+    acts.appendChild(up); acts.appendChild(dn); acts.appendChild(rm);
+    card.appendChild(acts);
   }
   return card;
 }
@@ -820,6 +855,7 @@ function startBankEdit(q, card) {
     } catch (err) { save.disabled = false; save.textContent = "Save"; showBankMsg("Could not save: " + err.message); }
   };
   card.appendChild(ta); card.appendChild(save); card.appendChild(cancel);
+  autosize(ta); ta.addEventListener("input", function () { autosize(ta); });
   ta.focus();
 }
 
@@ -853,6 +889,9 @@ function renderBank() {
   });
 }
 
+function autosize(el) { el.style.height = "auto"; el.style.height = (el.scrollHeight + 2) + "px"; }
+function autosizeAll() { document.querySelectorAll("#qb-drop textarea, #qb-bank textarea").forEach(autosize); }
+
 function renderSelected() {
   const drop = document.getElementById("qb-drop");
   drop.innerHTML = "";
@@ -870,6 +909,7 @@ function renderSelected() {
     : "Select at least one question to continue.";
   document.getElementById("qb-confirm").disabled = !qbSelected.length;
   renderBank();
+  autosizeAll();
 }
 
 function addQuestion(id) {
@@ -1130,17 +1170,144 @@ function showGenerateError(message) {
   errBox.style.display = "block";
 }
 
+// ---------------------------------------------------------
+// SAVED JOB DESCRIPTIONS (per role) + file upload
+// ---------------------------------------------------------
+let savedJDs = [];
+
+function jdStatus(msg, kind) {
+  const st = document.getElementById("jd-status");
+  st.className = "file-status" + (kind ? " " + kind : "");
+  st.textContent = msg;
+}
+
+async function loadSavedJDs(selectName) {
+  const slug = document.getElementById("role-select").value;
+  const role = ROLES[slug];
+  const sel = document.getElementById("jd-saved");
+  sel.innerHTML = '<option value="">Saved job descriptions for this role...</option>';
+  document.getElementById("jd-del-btn").style.display = "none";
+  savedJDs = [];
+  if (!role) return;
+  try {
+    const data = await api({ action: "listJDs", role: slug, roleLabel: role.label, key: recruiterKey() });
+    savedJDs = data.jds || [];
+    savedJDs.forEach(function (j, i) {
+      const o = document.createElement("option"); o.value = String(i); o.textContent = j.name; sel.appendChild(o);
+    });
+    if (selectName) {
+      const idx = savedJDs.findIndex(function (j) { return j.name === selectName; });
+      if (idx >= 0) { sel.value = String(idx); applySavedJD(); }
+    }
+  } catch (e) { /* bank/JD list is optional; the page still works without it */ }
+}
+
+function applySavedJD() {
+  const sel = document.getElementById("jd-saved");
+  const j = sel.value === "" ? null : savedJDs[parseInt(sel.value, 10)];
+  document.getElementById("jd-del-btn").style.display = j ? "" : "none";
+  if (j) { document.getElementById("jd-text").value = j.text; buildEmail(); }
+}
+
+async function deleteSavedJD() {
+  const sel = document.getElementById("jd-saved");
+  const j = sel.value === "" ? null : savedJDs[parseInt(sel.value, 10)];
+  if (!j) return;
+  const btn = document.getElementById("jd-del-btn");
+  if (btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "Sure?"; setTimeout(function () { btn.dataset.sure = ""; btn.textContent = "Delete saved"; }, 3000); return; }
+  try {
+    await api({ action: "deleteJD", key: recruiterKey(), row: j.row, name: j.name });
+    document.getElementById("jd-text").value = "";
+    jdStatus("Deleted \u201c" + j.name + "\u201d from the saved list.", "success");
+    await loadSavedJDs();
+  } catch (err) { jdStatus("Could not delete: " + err.message, "error"); }
+  btn.dataset.sure = ""; btn.textContent = "Delete saved";
+}
+
+async function persistJD(name, text) {
+  const slug = document.getElementById("role-select").value;
+  await api({ action: "saveJD", key: recruiterKey(), role: slug, name: name, text: text });
+  await loadSavedJDs(name);
+}
+
+function saveTypedJD() {
+  const text = (document.getElementById("jd-text").value || "").trim();
+  if (!text) { jdStatus("Paste or upload a job description first.", "error"); return; }
+  const name = text.split(/\r?\n/)[0].trim().slice(0, 60) || (ROLES[document.getElementById("role-select").value].label + " JD");
+  persistJD(name, text).then(function () { jdStatus("Saved as \u201c" + name + "\u201d. It is now in the dropdown.", "success"); })
+    .catch(function (err) { jdStatus("Could not save: " + err.message, "error"); });
+}
+
+function loadScriptOnce(url) {
+  return new Promise(function (resolve, reject) {
+    if (document.querySelector('script[src="' + url + '"]')) { resolve(); return; }
+    const s = document.createElement("script");
+    s.src = url; s.onload = resolve; s.onerror = function () { reject(new Error("Could not load the file reader. Check your connection or paste the text instead.")); };
+    document.head.appendChild(s);
+  });
+}
+
+async function extractFileText(file) {
+  const name = file.name.toLowerCase();
+  if (/\.(txt|md)$/.test(name)) return await file.text();
+  if (name.endsWith(".docx")) {
+    await loadScriptOnce("https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js");
+    const r = await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+    return r.value;
+  }
+  if (name.endsWith(".pdf")) {
+    await loadScriptOnce("https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js");
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+    const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    let out = "";
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const tc = await page.getTextContent();
+      out += tc.items.map(function (it) { return it.str; }).join(" ") + "\n\n";
+    }
+    return out;
+  }
+  throw new Error("Unsupported file type. Use .docx, .pdf or .txt.");
+}
+
+async function handleJdFile(file) {
+  if (!file) return;
+  jdStatus("Reading " + file.name + "...", "");
+  try {
+    const text = (await extractFileText(file)).replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim();
+    if (!text) throw new Error("No readable text found in that file (scanned PDFs can't be read). Paste the text instead.");
+    document.getElementById("jd-text").value = text;
+    const name = file.name.replace(/\.[^.]+$/, "").slice(0, 100);
+    await persistJD(name, text);
+    buildEmail();
+    jdStatus("Uploaded and saved as \u201c" + name + "\u201d. It will appear in this role's dropdown from now on.", "success");
+  } catch (err) { jdStatus(err.message, "error"); }
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+  const input = document.getElementById("jd-file"), zone = document.getElementById("jd-drop");
+  input.addEventListener("change", function () { handleJdFile(input.files[0]); input.value = ""; });
+  zone.addEventListener("dragover", function (e) { e.preventDefault(); zone.classList.add("dragover"); });
+  zone.addEventListener("dragleave", function () { zone.classList.remove("dragover"); });
+  zone.addEventListener("drop", function (e) { e.preventDefault(); zone.classList.remove("dragover"); handleJdFile(e.dataTransfer.files[0]); });
+  document.getElementById("role-select").addEventListener("change", function () { document.getElementById("jd-text").value = ""; jdStatus("", ""); loadSavedJDs(); });
+});
+
 let lastAccess = null;
 
 function buildEmail() {
   if (!lastAccess) return;
   const a = lastAccess;
-  const jd = (document.getElementById("jd-text").value || "").trim();
+  let jd = (document.getElementById("jd-text").value || "").trim();
+  if (!jd) { // fall back to the job description picked in the dropdown
+    const sv = document.getElementById("jd-saved").value;
+    if (sv !== "" && savedJDs[parseInt(sv, 10)]) jd = savedJDs[parseInt(sv, 10)].text.trim();
+  }
   const sig = (document.getElementById("rec-name").value || "").trim() || "Recruitment Team";
   const warn = document.getElementById("email-warn");
   if (!jd) {
     warn.style.display = "block";
-    warn.textContent = "No job description was added, so the email says it will be shared separately. Paste the JD in the optional section above and this email updates automatically.";
+    warn.textContent = "No job description is selected, so the email says it will be shared separately. Pick a saved JD (or upload/paste one) in the Job Description section above and this email updates automatically.";
   } else { warn.style.display = "none"; }
 
   const lines = [
