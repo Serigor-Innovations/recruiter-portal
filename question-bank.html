@@ -288,6 +288,10 @@
   .qb-ai { border:1px solid #DDD6FE; background:#F5F3FF; border-radius:10px; padding:10px; margin-top:12px; }
   .qb-ai button { width:auto; margin:0; padding:7px 14px; font-size:13px; background:#7C3AED; }
   .qb-ai button.small { padding:2px 9px; font-size:12px; }
+  .qb-card .ed { background:#E2E8F0; color:#334155; }
+  .qb-card .del { background:#FEE2E2; color:#B91C1C; }
+  .qb-card textarea.inline { min-height:56px; }
+  .qb-card .grp { font-size:10px; color:#64748B; display:block; margin-top:2px; }
   .qb-search { margin:8px 0 0; padding:8px 10px; font-size:13px; }
 </style>
 </head>
@@ -316,6 +320,9 @@
     <label>Your Email (for completion notifications)</label>
     <input type="email" id="rec-email" placeholder="you@company.com">
 
+    <label>Your Name (for the email signature)</label>
+    <input type="text" id="rec-name" placeholder="e.g. Anita Verma, Talent Acquisition">
+
     <details id="ctx-details" style="margin-top:20px;">
       <summary style="cursor:pointer; font-weight:600; font-size:14px; color:var(--portal-primary);">Optional: add Job Description &amp; Candidate Resume (for AI-personalised questions)</summary>
       <label>Job Description</label>
@@ -341,12 +348,24 @@
       <button class="copy-btn" onclick="copyText('out-link')">Copy</button><br><br>
       <strong>Access Password:</strong> <span id="out-pass" style="color:#B91C1C; font-family:monospace; font-size:16px; font-weight:700;"></span>
       <button class="copy-btn" onclick="copyText('out-pass')">Copy</button>
+      <div id="email-box" style="margin-top:18px; padding-top:14px; border-top:1px solid #BBF7D0; word-break:normal;">
+        <strong style="color:#166534;">&#9993; Ready-to-send email</strong>
+        <div id="email-warn" class="hint" style="color:#B45309; font-weight:600; display:none;"></div>
+        <label style="margin:12px 0 4px;">To</label>
+        <div style="display:flex; gap:8px; align-items:center;"><input type="text" id="email-to" readonly style="flex:1;"><button class="copy-btn" style="margin:0;" onclick="copyField('email-to', this)">Copy</button></div>
+        <label style="margin:12px 0 4px;">Subject</label>
+        <div style="display:flex; gap:8px; align-items:center;"><input type="text" id="email-subject" readonly style="flex:1;"><button class="copy-btn" style="margin:0;" onclick="copyField('email-subject', this)">Copy</button></div>
+        <label style="margin:12px 0 4px;">Body</label>
+        <textarea id="email-body" readonly style="height:360px; font-size:13px; line-height:1.5; background:#fff;"></textarea>
+        <button style="width:auto; margin-top:10px; padding:10px 18px;" onclick="copyField('email-body', this)">Copy email body</button>
+        <div class="hint">Paste the subject and body into a new email. Nothing needs changing.</div>
+      </div>
       <div class="hint" style="margin-top:12px;">Send the link and the password to the candidate. The password is unique to them, carries the questions you chose, and works once.</div>
     </div>
 
     <hr class="section-divider">
     <h2 style="font-size:17px; margin-top:20px;">Upload Question Bank</h2>
-    <p style="font-size:12.5px; color:#64748B; text-align:center;">CSV with columns <b>Role, Category, Question</b>. Category is <i>Cultural Fit</i> or <i>Technical</i>. Role can be the job title or its link key. Uploading replaces the bank only for the roles in the file. You can also edit the "Question Bank" tab in your Google Sheet directly.</p>
+    <p style="font-size:12.5px; color:#64748B; text-align:center;">CSV with columns <b>Role, Category, Question</b> and optional <b>Group</b>. Category is <i>Cultural Fit</i> or <i>Technical</i>. Role can be the job title or its link key. Uploading replaces the bank only for the roles in the file. You can also edit the "Question Bank" tab in your Google Sheet directly.</p>
     <div class="file-drop-zone" id="csv-drop">
       Drag a CSV here or <label for="csv-file">choose a file</label>
       <input type="file" id="csv-file" accept=".csv,text/csv">
@@ -446,6 +465,7 @@
     <div class="qb-head">
       <h3 id="qb-title">Question Bank</h3>
       <input type="text" id="qb-search" class="qb-search" placeholder="Search questions..." style="max-width:220px;" oninput="renderBank()">
+      <select id="qb-group" style="max-width:190px;padding:8px;font-size:13px;display:none;" onchange="renderBank()" title="Which candidate group"></select>
       <button onclick="randomizeSelection()" title="Pick 3 Cultural Fit + 3 Technical at random">&#127922; Randomize 3 + 3</button>
       <button class="secondary" onclick="closeBank()">Close</button>
     </div>
@@ -471,7 +491,8 @@
           <div class="row">
             <select id="qb-custom-cat"><option value="Cultural Fit">Cultural Fit</option><option value="Technical">Technical</option></select>
             <label style="display:flex;align-items:center;gap:5px;margin:0;font-size:12px;font-weight:600;color:#475569;"><input type="checkbox" id="qb-custom-save" style="width:auto;margin:0;"> Also save to Question Bank</label>
-            <button onclick="addCustomQuestion()">Add</button>
+            <button onclick="addCustomQuestion()">Add to interview</button>
+            <button class="secondary" onclick="saveCustomToBankOnly()" title="Save to the Question Bank without using it in this interview">Save to bank only</button>
           </div>
         </div>
       </div>
@@ -555,6 +576,7 @@ function initRecruiterMode() {
     const saved = localStorage.getItem("recruiterEmail");
     if (saved) document.getElementById("rec-email").value = saved;
   } catch (e) { /* storage unavailable — fine */ }
+  try { const n = localStorage.getItem("recruiterName"); if (n) document.getElementById("rec-name").value = n; } catch (e) {}
   try { const k = localStorage.getItem("recruiterKey"); if (k) { document.getElementById("rec-key").value = k; document.getElementById("key-wrap").classList.remove("hidden"); } } catch (e) {}
   renderRoleLinks();
 }
@@ -645,7 +667,8 @@ async function openBank() {
     // The bank may use the job title or the link key; the server accepts either.
     const data = await api({ action: "getQuestionBank", role: slug, roleLabel: role.label, key: recruiterKey() });
     const list = data.questions || [];
-    qbBank = list.map(function (q, i) { return { id: "q" + i, category: q.category === CAT_CF ? CAT_CF : CAT_TC, question: q.question, text: q.question, save: false, custom: false }; });
+    qbBank = list.map(function (q, i) { return { id: "q" + i, category: q.category === CAT_CF ? CAT_CF : CAT_TC, question: q.question, text: q.question, save: false, custom: false, row: q.row, group: q.group || "" }; });
+    setupGroupFilter();
     if (!qbBank.length) {
       showGenerateError("No questions found for " + role.label + " yet. Upload your Question Bank CSV below (or fill the 'Question Bank' tab in your Google Sheet), then try again.");
       return;
@@ -672,6 +695,41 @@ async function openBank() {
 }
 
 function closeBank() { document.getElementById("qb-overlay").classList.remove("open"); }
+
+function setupGroupFilter() {
+  const sel = document.getElementById("qb-group");
+  const groups = [];
+  qbBank.forEach(function (q) { if (q.group && groups.indexOf(q.group) === -1) groups.push(q.group); });
+  const prev = sel.value;
+  sel.innerHTML = "";
+  if (!groups.length) { sel.style.display = "none"; return; }
+  const all = document.createElement("option"); all.value = ""; all.textContent = "All candidate groups"; sel.appendChild(all);
+  groups.forEach(function (g) { const o = document.createElement("option"); o.value = g; o.textContent = g; sel.appendChild(o); });
+  sel.value = groups.indexOf(prev) !== -1 ? prev : "";
+  sel.style.display = "";
+}
+function currentGroup() { return document.getElementById("qb-group").value || ""; }
+function groupOk(q) { const g = currentGroup(); return !g || !q.group || q.group === g; }
+
+async function reloadBank() {
+  const role = ROLES[qbPending.slug];
+  const data = await api({ action: "getQuestionBank", role: qbPending.slug, roleLabel: role.label, key: recruiterKey() });
+  const oldSel = qbSelected.map(qbById).filter(Boolean);
+  const customs = qbBank.filter(function (q) { return q.custom; });
+  const fresh = (data.questions || []).map(function (q, i) {
+    return { id: "q" + i, category: q.category === CAT_CF ? CAT_CF : CAT_TC, question: q.question, text: q.question, save: false, custom: false, row: q.row, group: q.group || "" };
+  });
+  const newSel = [];
+  oldSel.forEach(function (o) {
+    if (o.custom) { newSel.push(o.id); return; }
+    const m = fresh.find(function (f) { return f.question === o.question && f.category === o.category; });
+    if (m) { m.text = o.text; m.save = o.save; newSel.push(m.id); }
+  });
+  qbBank = fresh.concat(customs);
+  qbSelected = newSel;
+  setupGroupFilter();
+  renderSelected();
+}
 
 function qbById(id) { return qbBank.find(function (q) { return q.id === id; }); }
 
@@ -716,11 +774,21 @@ function makeCard(q, mode) {
       card.addEventListener("dragstart", function (e) { e.dataTransfer.setData("text/plain", q.id); e.dataTransfer.effectAllowed = "copy"; card.classList.add("dragging"); });
       card.addEventListener("dragend", function () { card.classList.remove("dragging"); });
     }
+    if (q.group) { const g = document.createElement("span"); g.className = "grp"; g.textContent = q.group; text.appendChild(g); }
     const add = document.createElement("button");
     add.textContent = used ? "Added" : "Add";
     add.disabled = used;
     add.onclick = function () { addQuestion(q.id); };
-    card.appendChild(add);
+    const ed = document.createElement("button");
+    ed.className = "ed"; ed.textContent = "Edit"; ed.title = "Edit this question in the bank permanently";
+    ed.onclick = function () { startBankEdit(q, card); };
+    const del = document.createElement("button");
+    del.className = "del"; del.textContent = "Del"; del.title = "Delete from the bank permanently";
+    del.onclick = function () {
+      if (del.dataset.sure !== "1") { del.dataset.sure = "1"; del.textContent = "Sure?"; setTimeout(function () { del.dataset.sure = ""; del.textContent = "Del"; }, 3000); return; }
+      deleteBankQuestion(q);
+    };
+    card.appendChild(add); card.appendChild(ed); card.appendChild(del);
   } else {
     const up = document.createElement("button"); up.className = "mv"; up.textContent = "▲"; up.title = "Move up";
     up.onclick = function () { moveQuestion(q.id, -1); };
@@ -733,12 +801,50 @@ function makeCard(q, mode) {
   return card;
 }
 
+function startBankEdit(q, card) {
+  card.innerHTML = ""; card.removeAttribute("draggable");
+  const ta = document.createElement("textarea");
+  ta.className = "inline"; ta.value = q.question;
+  const save = document.createElement("button"); save.textContent = "Save";
+  const cancel = document.createElement("button"); cancel.className = "ed"; cancel.textContent = "Cancel";
+  cancel.onclick = function () { renderBank(); };
+  save.onclick = async function () {
+    const nt = ta.value.trim();
+    if (!nt) { ta.focus(); return; }
+    save.disabled = true; save.textContent = "Saving...";
+    try {
+      await api({ action: "updateBankQuestion", key: recruiterKey(), row: q.row, oldQuestion: q.question, question: nt, category: q.category });
+      if (q.text === q.question) q.text = nt;
+      q.question = nt;
+      renderSelected();
+    } catch (err) { save.disabled = false; save.textContent = "Save"; showBankMsg("Could not save: " + err.message); }
+  };
+  card.appendChild(ta); card.appendChild(save); card.appendChild(cancel);
+  ta.focus();
+}
+
+async function deleteBankQuestion(q) {
+  try {
+    await api({ action: "deleteBankQuestion", key: recruiterKey(), row: q.row, oldQuestion: q.question });
+    qbSelected = qbSelected.filter(function (id) { return id !== q.id; });
+    qbBank = qbBank.filter(function (x) { return x.id !== q.id; });
+    await reloadBank();
+    showBankMsg("Deleted from the Question Bank.");
+  } catch (err) { showBankMsg("Could not delete: " + err.message); }
+}
+
+function showBankMsg(msg) {
+  const m = document.getElementById("qb-foot-msg");
+  m.textContent = msg;
+  setTimeout(function () { renderSelected(); }, 3500);
+}
+
 function renderBank() {
   const box = document.getElementById("qb-bank");
   const term = (document.getElementById("qb-search").value || "").toLowerCase();
   box.innerHTML = "";
   [CAT_CF, CAT_TC].forEach(function (cat) {
-    const items = qbBank.filter(function (q) { return !q.custom && q.category === cat && (!term || q.question.toLowerCase().indexOf(term) !== -1); });
+    const items = qbBank.filter(function (q) { return !q.custom && groupOk(q) && q.category === cat && (!term || q.question.toLowerCase().indexOf(term) !== -1); });
     const title = document.createElement("div");
     title.className = "qb-group-title";
     title.textContent = cat + " (" + items.length + ")";
@@ -843,14 +949,27 @@ function addCustomQuestion() {
   if (!txt) { ta.focus(); return; }
   const id = "c" + (++qbCustomCount);
   qbBank.push({ id: id, category: document.getElementById("qb-custom-cat").value === CAT_CF ? CAT_CF : CAT_TC,
-                question: "", text: txt, save: document.getElementById("qb-custom-save").checked, custom: true });
+                question: "", text: txt, save: document.getElementById("qb-custom-save").checked, custom: true, group: "" });
   ta.value = "";
   qbSelected.push(id);
   renderSelected();
 }
 
+async function saveCustomToBankOnly() {
+  const ta = document.getElementById("qb-custom-text");
+  const txt = ta.value.trim();
+  if (!txt || !qbPending) { ta.focus(); return; }
+  const cat = document.getElementById("qb-custom-cat").value === CAT_CF ? CAT_CF : CAT_TC;
+  try {
+    const r = await api({ action: "addQuestionToBank", key: recruiterKey(), rows: [{ role: qbPending.slug, category: cat, question: txt, group: cat === CAT_TC ? currentGroup() : "" }] });
+    ta.value = "";
+    await reloadBank();
+    showBankMsg(r.added ? "Saved to the Question Bank." : "That question is already in the bank.");
+  } catch (err) { showBankMsg("Could not save: " + err.message); }
+}
+
 function pickRandom(cat, n) {
-  const pool = qbBank.filter(function (q) { return !q.custom && q.category === cat; }).map(function (q) { return q.id; });
+  const pool = qbBank.filter(function (q) { return !q.custom && groupOk(q) && q.category === cat; }).map(function (q) { return q.id; });
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
   return pool.slice(0, n);
 }
@@ -881,7 +1000,7 @@ async function confirmSelection() {
     const questions = picked.map(function (q) { return q.text.trim(); });
     if (questions.some(function (t) { return !t; })) throw new Error("One of the selected questions is empty. Fill it in or cut it.");
     const toSave = picked.filter(function (q) { return q.save && q.text.trim() && (q.custom || q.text.trim() !== q.question); })
-      .map(function (q) { return { role: qbPending.slug, category: q.category, question: q.text.trim() }; });
+      .map(function (q) { return { role: qbPending.slug, category: q.category, question: q.text.trim(), group: q.category === CAT_TC ? (q.group || currentGroup()) : "" }; });
     const data = await api({
       action: "createQBSession",
       key: recruiterKey(),
@@ -905,6 +1024,8 @@ async function confirmSelection() {
     document.getElementById("out-count").textContent = questions.length;
     document.getElementById("out-link").textContent = roleLink(qbPending.slug);
     document.getElementById("out-pass").textContent = data.passcode;
+    lastAccess = { name: qbPending.name, role: role.label, link: roleLink(qbPending.slug), pass: data.passcode, email: qbPending.candEmail };
+    buildEmail();
     document.getElementById("output-credentials").style.display = "block";
     if (savedNote) { document.querySelectorAll("#output-credentials .saved-note").forEach(function (x) { x.remove(); }); const n = document.createElement("div"); n.className = "hint saved-note"; n.style.marginTop = "8px"; n.textContent = savedNote; document.getElementById("output-credentials").appendChild(n); }
     try { localStorage.setItem("recruiterEmail", qbPending.recEmail); if (recruiterKey()) localStorage.setItem("recruiterKey", recruiterKey()); } catch (e) {}
@@ -959,7 +1080,7 @@ async function handleCsvFile(file) {
     const rows = parseCSV(await file.text());
     if (rows.length < 2) throw new Error("The file has no data rows.");
     const head = rows[0].map(function (h) { return h.trim().toLowerCase(); });
-    const ri = head.indexOf("role"), ci = head.indexOf("category"), qi = head.indexOf("question");
+    const ri = head.indexOf("role"), ci = head.indexOf("category"), qi = head.indexOf("question"), gi = head.indexOf("group");
     if (ri < 0 || qi < 0) throw new Error("Header row must contain Role, Category, Question.");
     const out = []; const unknown = {};
     rows.slice(1).forEach(function (r) {
@@ -967,7 +1088,7 @@ async function handleCsvFile(file) {
       const qtext = (r[qi] || "").trim();
       if (!qtext) return;
       if (!slug) { unknown[(r[ri] || "").trim()] = true; return; }
-      out.push({ role: slug, category: ci >= 0 ? (r[ci] || "") : "", question: qtext });
+      out.push({ role: slug, category: ci >= 0 ? (r[ci] || "") : "", question: qtext, group: gi >= 0 ? (r[gi] || "").trim() : "" });
     });
     if (!out.length) throw new Error("No usable rows. Role names must match a job title or link key.");
     const data = await api({ action: "saveQuestionBank", key: recruiterKey(), rows: out });
@@ -981,7 +1102,7 @@ async function handleCsvFile(file) {
 }
 
 function downloadTemplate() {
-  const lines = ["Role,Category,Question"];
+  const lines = ["Role,Category,Question,Group"];
   Object.keys(ROLES).slice(0, 1).forEach(function (slug) {
     lines.push('"' + ROLES[slug].label + '","Cultural Fit","Tell me about a time you disagreed with a teammate and how you handled it."');
     lines.push('"' + ROLES[slug].label + '","Technical","Walk me through a project where you owned the technical design end to end."');
@@ -1008,6 +1129,71 @@ function showGenerateError(message) {
   errBox.textContent = message;
   errBox.style.display = "block";
 }
+
+let lastAccess = null;
+
+function buildEmail() {
+  if (!lastAccess) return;
+  const a = lastAccess;
+  const jd = (document.getElementById("jd-text").value || "").trim();
+  const sig = (document.getElementById("rec-name").value || "").trim() || "Recruitment Team";
+  const warn = document.getElementById("email-warn");
+  if (!jd) {
+    warn.style.display = "block";
+    warn.textContent = "No job description was added, so the email says it will be shared separately. Paste the JD in the optional section above and this email updates automatically.";
+  } else { warn.style.display = "none"; }
+
+  const lines = [
+    "Hi " + a.name + ",",
+    "",
+    "Thank you for your interest in the " + a.role + " position. As the next step, we would like you to complete a short AI-assisted interview.",
+    "",
+    "YOUR INTERVIEW DETAILS",
+    "Interview link: " + a.link,
+    "Access password: " + a.pass + " (unique to you and valid for one attempt)",
+    "",
+    "BEFORE YOU START",
+    "- Use a laptop or desktop with a working camera and microphone, in a quiet, well-lit place.",
+    "- Use a stable internet connection. Do not switch tabs or leave the window during the interview.",
+    "- The session is video and audio recorded and proctored.",
+    "- Answer honestly and with real examples from your own experience.",
+    "",
+    "PLEASE REPLY TO THIS EMAIL WITH ANSWERS TO THE FOLLOWING",
+    "1. Are you ready to come to the office in Gurgaon (Sector 74)?",
+    "2. Are you currently residing in Gurgaon, or are you willing to relocate?",
+    "3. If you are willing to relocate, please share your current full address (house/flat number, street, locality, city, state and PIN code).",
+    "4. Are you comfortable working in the US Eastern (EST) time zone? (6:30 PM to 3:30 AM IST)",
+    "",
+    "JOB DESCRIPTION",
+    jd || "(The job description will be shared with you separately.)",
+    "",
+    "Regards,",
+    sig
+  ];
+  document.getElementById("email-to").value = a.email || "";
+  document.getElementById("email-subject").value = "Interview Invitation \u2013 " + a.role + " \u2013 Next Steps";
+  document.getElementById("email-body").value = lines.join("\n");
+}
+
+function copyField(id, btn) {
+  const el = document.getElementById(id);
+  const done = function () {
+    const old = btn.textContent; btn.textContent = "Copied \u2713";
+    setTimeout(function () { btn.textContent = old; }, 1500);
+  };
+  const fallback = function () { el.removeAttribute("readonly"); el.select(); try { document.execCommand("copy"); done(); } catch (e) {} el.setAttribute("readonly", ""); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(el.value).then(done).catch(fallback);
+  else fallback();
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+  ["jd-text", "rec-name"].forEach(function (id) {
+    document.getElementById(id).addEventListener("input", function () {
+      try { if (id === "rec-name") localStorage.setItem("recruiterName", this.value); } catch (e) {}
+      buildEmail();
+    });
+  });
+});
 
 function copyText(elId) {
   navigator.clipboard.writeText(document.getElementById(elId).innerText).catch(function () {});
