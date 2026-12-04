@@ -629,12 +629,18 @@ const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyM9uWIB5XwQJ
 //   label    -> the job title shown to you and to the candidate
 //   agentId  -> that job's ElevenLabs agent ID
 // ---------------------------------------------------------
+// ONE ElevenLabs agent serves every role on this page: the questions, job title,
+// JD and candidate name are all sent to it as variables for each candidate.
+// Create a NEW agent for this (so the older Interview page is not affected),
+// then paste its agent ID here.
+const QB_AGENT_ID = "PASTE_YOUR_SINGLE_AGENT_ID_HERE";
+
 const ROLES = {
-  "forward-deployed-engineer": { label: "Forward Deployed Engineer", agentId: "agent_3601m8sq1hxhfjva21s4xkg28zzm" },
-  "digital-marketing-associate": { label: "Digital Marketing Associate", agentId: "agent_2201m8sn43pxesqs3z4t2q0g15s9" },
-  "market-intelligence-ai-research-associate": { label: "Market Intelligence and AI Research Associate", agentId: "agent_0701m8snrzkvfxbtd2wdp43v19n9" },
-  "technical-recruiter-us-staffing": { label: "Technical Recruiter - US Staffing", agentId: "agent_5801m8spwdhsfzjae1vde3v48g8b" },
-  "talent-acquisition-associate-india": { label: "Talent Acquisition Associate - India Hiring", agentId: "agent_5701m8sksbz9etyrx7bwe81326ys" }
+  "forward-deployed-engineer": { label: "Forward Deployed Engineer", agentId: QB_AGENT_ID },
+  "digital-marketing-associate": { label: "Digital Marketing Associate", agentId: QB_AGENT_ID },
+  "market-intelligence-ai-research-associate": { label: "Market Intelligence and AI Research Associate", agentId: QB_AGENT_ID },
+  "technical-recruiter-us-staffing": { label: "Technical Recruiter - US Staffing", agentId: QB_AGENT_ID },
+  "talent-acquisition-associate-india": { label: "Talent Acquisition Associate - India Hiring", agentId: QB_AGENT_ID }
 };
 
 const roleParam = new URLSearchParams(window.location.search).get("role");
@@ -762,7 +768,7 @@ async function openBank() {
 
   const role = ROLES[slug];
   if (!role) { showGenerateError("Please choose a job role."); return; }
-  if (!isConfigured(role)) { showGenerateError("This role's ElevenLabs agent ID hasn't been added to the ROLES list at the top of this page's script yet."); return; }
+  if (!isConfigured(role)) { showGenerateError("The ElevenLabs agent ID hasn't been added yet: paste it into QB_AGENT_ID near the top of this page's script."); return; }
   if (!name) { showGenerateError("Please enter the candidate's full name."); return; }
   if (!recEmail) { showGenerateError("Please enter your email so you're notified when the candidate finishes."); return; }
 
@@ -1561,7 +1567,7 @@ async function bulkPrepare() {
   const slug = document.getElementById("role-select").value;
   const role = ROLES[slug];
   const recEmail = document.getElementById("rec-email").value.trim();
-  if (!role || !isConfigured(role)) { bulkError("Please choose a job role whose ElevenLabs agent ID is set."); return; }
+  if (!role || !isConfigured(role)) { bulkError("The ElevenLabs agent ID hasn't been added yet: paste it into QB_AGENT_ID near the top of this page's script."); return; }
   if (!recEmail) { bulkError("Please enter your email (for completion notifications) above."); return; }
   const parsed = parseCandidateText(document.getElementById("bulk-text").value || "");
   if (!parsed.people.length) { bulkError("No valid candidates found. Use one per line as: Name, Email."); return; }
