@@ -490,7 +490,7 @@
     <input type="text" id="access-password" placeholder="Format: INT-XXXXXX" style="text-align:center; max-width:320px; font-size:16px; margin:20px 0;"><br>
     <label style="font-weight:400; display:flex; align-items:flex-start; gap:8px; max-width:400px; margin:16px auto; text-align:left; font-size:13px; color:#94A3B8;">
       <input type="checkbox" id="consent-checkbox" style="width:auto; margin-top:2px;">
-      I consent to this session recording my webcam, microphone, and screen activity, and to that recording and activity log being shared with the hiring company.
+      I consent to this session recording my webcam, microphone, and screen activity, and to automated checks of this session (where I look, my voice pitch and tone, objects such as a phone in view, and browser activity such as typing or added extensions). Only scores and a timeline are kept from these checks, not images, and they are shared with the hiring company, whose reviewers make the final decision.
     </label>
     <button id="verify-btn" onclick="verifyAndProceed()" style="max-width:260px;">Verify Identity &amp; Continue</button>
     <div id="auth-error" class="error-box"></div>
@@ -1893,6 +1893,7 @@ function launchInterview() {
       setupProctoring();
       setupVoiceDetection(stream);
       startFaceMonitoring();
+      try { Integrity.start(stream, document.getElementById("webcam-feed")); } catch (e) {}
       loadElevenLabsWidget();
     })
     .catch(function (err) {
@@ -2031,6 +2032,7 @@ function manualEndInterview() {
 function finishInterview() {
   if (interviewFinished) return;
   interviewFinished = true;
+  try { Integrity.finish(); } catch (e) {}
 
   // Removing the widget closes the call, which makes ElevenLabs send the post-call results.
   const widget = document.querySelector("elevenlabs-convai");
@@ -2164,6 +2166,270 @@ function blobToBase64(blob) {
   });
 }
 
+</script>
+
+<script>
+/* =====================================================================
+   INTEGRITY MODULE (additive, self-contained, fails silently).
+   Measures, in this browser only: gaze/head direction (MediaPipe), voice
+   pitch, objects (phone/book), page side-effects and typing. Sends scores
+   and a per-second series only - never images or audio. A person decides.
+   ===================================================================== */
+var Integrity = (function () {
+  var VER = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+  var FACE_MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+  var OBJ_MODEL = "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite";
+  var S = null; // run state
+
+  // ---------- pure helpers (unit-tested) ----------
+  function median(a) { if (!a.length) return 0; var s = a.slice().sort(function (x, y) { return x - y; }), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+
+  // Autocorrelation pitch detector. buf = Float32Array time samples. Returns Hz or 0 (unvoiced).
+  function detectPitch(buf, sr) {
+    var n = buf.length, rms = 0, i;
+    for (i = 0; i < n; i++) rms += buf[i] * buf[i];
+    rms = Math.sqrt(rms / n);
+    if (rms < 0.01) return 0;
+    var minLag = Math.floor(sr / 400), maxLag = Math.min(Math.floor(sr / 70), n >> 1);
+    var best = 0, c0 = 0, cs = [], lag;
+    for (i = 0; i < n - maxLag; i++) c0 += buf[i] * buf[i];
+    if (c0 <= 0) return 0;
+    for (lag = minLag; lag <= maxLag; lag++) {
+      var c = 0;
+      for (i = 0; i < n - maxLag; i++) c += buf[i] * buf[i + lag];
+      cs[lag] = c; if (c > best) best = c;
+    }
+    if (best / c0 < 0.5) return 0; // not clearly periodic
+    // smallest lag that is a local peak within 90% of the best (avoids octave-down errors)
+    for (lag = minLag + 1; lag < maxLag; lag++) {
+      if (cs[lag] >= 0.9 * best && cs[lag] >= cs[lag - 1] && cs[lag] >= cs[lag + 1]) return sr / lag;
+    }
+    return 0;
+  }
+
+  // sample: {yaw,pitch (deg), horiz, down (blendshape-based)}; base: same shape or null.
+  function classifyGaze(sm, base) {
+    base = base || { yaw: 0, pitch: 0, horiz: 0, down: 0 };
+    var dy = Math.abs(sm.yaw - base.yaw), dp = Math.abs(sm.pitch - base.pitch), dh = Math.abs(sm.horiz - base.horiz);
+    return { away: dy > 20 || dp > 18 || dh > 0.5, down: (sm.down - base.down) > 0.45 };
+  }
+
+  function encodeSeries(sec) { // sec: array of {a,d,p} (a,d fractions or null; p Hz)
+    var g = "", d = "", p = "";
+    for (var i = 0; i < sec.length; i++) {
+      var e = sec[i] || {};
+      g += e.a == null ? "x" : String(Math.round(e.a * 9));
+      d += e.d == null ? "x" : String(Math.round(e.d * 9));
+      var h = Math.max(0, Math.min(255, Math.round((e.p || 0) / 2)));
+      p += (h < 16 ? "0" : "") + h.toString(16);
+    }
+    return { gaze: g, down: d, pitch: p };
+  }
+
+  function rotFromMatrix(m) { // column-major 4x4 -> yaw/pitch degrees
+    var r00 = m[0], r10 = m[1], r20 = m[2], r21 = m[6], r22 = m[10];
+    var yaw = Math.atan2(-r20, Math.sqrt(r00 * r00 + r10 * r10)), pitch = Math.atan2(r21, r22);
+    return { yaw: yaw * 180 / Math.PI, pitch: pitch * 180 / Math.PI };
+  }
+  function bs(list, name) { for (var i = 0; i < list.length; i++) if (list[i].categoryName === name) return list[i].score; return 0; }
+
+  // ---------- state ----------
+  function fresh() {
+    return {
+      t0: Math.floor(Date.now() / 1000), sec: [], cur: { a: [], d: [], p: [] },
+      client: { v: 1, gazeStatus: "starting", objStatus: "starting", pip: 0, devtools: 0, extScreen: false, ext: [], viewport: [], keys: { total: 0, bursts: [] }, objs: [] },
+      timers: [], base: null, baseBuf: [], face: null, obj: null, an: null, ac: null,
+      keyTimes: [], lastBurst: -99, fsAt: 0, vp0: null, devHits: 0, started: Date.now(), sent: 0, off: false
+    };
+  }
+  function now() { return Math.floor(Date.now() / 1000) - S.t0; }
+
+  function tickSecond() {
+    var c = S.cur; S.cur = { a: [], d: [], p: [] };
+    var mean = function (x) { return x.length ? x.reduce(function (s, v) { return s + v; }, 0) / x.length : null; };
+    S.sec.push({ a: c.a.length ? mean(c.a) : null, d: c.d.length ? mean(c.d) : null, p: c.p.length >= 2 ? median(c.p) : 0 });
+  }
+
+  // ---------- Phase 2: gaze ----------
+  function loadMediaPipe() {
+    return import(VER + "/vision_bundle.mjs").then(function (mod) {
+      return mod.FilesetResolver.forVisionTasks(VER + "/wasm").then(function (fs) { return { mod: mod, fs: fs }; });
+    });
+  }
+  function makeTask(mod, fs, kind, model, opts) {
+    var make = function (delegate) {
+      var o = { baseOptions: { modelAssetPath: model, delegate: delegate }, runningMode: "VIDEO" };
+      for (var k in opts) o[k] = opts[k];
+      return mod[kind].createFromOptions(fs, o);
+    };
+    return make("GPU").catch(function () { return make("CPU"); });
+  }
+  function startGaze(video) {
+    S.mp.then(function (m) {
+      return makeTask(m.mod, m.fs, "FaceLandmarker", FACE_MODEL, { numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
+    }).then(function (face) {
+      S.face = face; S.client.gazeStatus = "ok";
+      var interval = 330, slow = 0;
+      (function loop() {
+        if (S.off) return;
+        var t = performance.now();
+        try {
+          if (video.readyState >= 2 && !document.hidden) {
+            var r = face.detectForVideo(video, t);
+            if (r && r.faceLandmarks && r.faceLandmarks.length && r.facialTransformationMatrixes && r.facialTransformationMatrixes.length) {
+              var rot = rotFromMatrix(r.facialTransformationMatrixes[0].data), b = r.faceBlendshapes[0].categories;
+              var sm = {
+                yaw: rot.yaw, pitch: rot.pitch,
+                horiz: ((bs(b, "eyeLookOutLeft") + bs(b, "eyeLookInRight")) - (bs(b, "eyeLookInLeft") + bs(b, "eyeLookOutRight"))) / 2,
+                down: (bs(b, "eyeLookDownLeft") + bs(b, "eyeLookDownRight")) / 2
+              };
+              if (!S.base) {
+                S.baseBuf.push(sm);
+                if (S.baseBuf.length >= 15) {
+                  S.base = {}; ["yaw", "pitch", "horiz", "down"].forEach(function (k) { S.base[k] = median(S.baseBuf.map(function (x) { return x[k]; })); });
+                }
+              } else {
+                var c = classifyGaze(sm, S.base);
+                S.cur.a.push(c.away ? 1 : 0); S.cur.d.push(c.down ? 1 : 0);
+              }
+            }
+          }
+        } catch (e) { S.client.gazeStatus = "error"; return; }
+        var took = performance.now() - t;
+        slow = took > 120 ? slow + 1 : 0;
+        if (slow >= 8) interval = 1000; // weak computer: sample less often
+        S.timers.push(setTimeout(loop, interval));
+      })();
+    }).catch(function () { S.client.gazeStatus = "unavailable"; });
+  }
+
+  // ---------- Phase 3: objects ----------
+  function startObjects(video) {
+    S.mp.then(function (m) {
+      return makeTask(m.mod, m.fs, "ObjectDetector", OBJ_MODEL, { scoreThreshold: 0.45, maxResults: 5, categoryAllowlist: ["cell phone", "book"] });
+    }).then(function (det) {
+      S.obj = det; S.client.objStatus = "ok";
+      (function loop() {
+        if (S.off) return;
+        try {
+          if (video.readyState >= 2 && !document.hidden) {
+            var r = det.detectForVideo(video, performance.now());
+            (r.detections || []).forEach(function (d) {
+              var l = d.categories && d.categories[0] && d.categories[0].categoryName;
+              if (l && S.client.objs.length < 150) S.client.objs.push({ t: now(), l: l });
+            });
+          }
+        } catch (e) { S.client.objStatus = "error"; return; }
+        S.timers.push(setTimeout(loop, 4000));
+      })();
+    }).catch(function () { S.client.objStatus = "unavailable"; });
+  }
+
+  // ---------- Phase 3: voice pitch ----------
+  function startPitch(stream) {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      var ac = new AC(), src = ac.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+      var an = ac.createAnalyser(); an.fftSize = 2048; src.connect(an);
+      S.ac = ac; S.an = an;
+      var buf = new Float32Array(an.fftSize);
+      S.timers.push(setInterval(function () {
+        try { an.getFloatTimeDomainData(buf); var hz = detectPitch(buf, ac.sampleRate); if (hz) S.cur.p.push(hz); } catch (e) {}
+      }, 200));
+    } catch (e) {}
+  }
+
+  // ---------- Phase 1: browser side-effects, typing ----------
+  function inWidget(n) { try { return n.nodeType === 1 && (n.tagName === "ELEVENLABS-CONVAI" || (n.closest && n.closest("elevenlabs-convai"))); } catch (e) { return false; } }
+  function startPage() {
+    S.vp0 = { w: window.innerWidth, h: window.innerHeight };
+    try {
+      var seen = {};
+      S.mo = new MutationObserver(function (list) {
+        list.forEach(function (m) {
+          m.addedNodes.forEach(function (n) {
+            if (n.nodeType !== 1 || inWidget(n) || S.client.ext.length >= 25) return;
+            var tag = n.tagName.toLowerCase(), why = "";
+            if (/^(script|style|link|meta|noscript|title|a)$/.test(tag)) return;
+            if (tag === "iframe") why = "iframe";
+            else if (tag.indexOf("-") > -1 && tag !== "elevenlabs-convai") why = "<" + tag + ">";
+            else if (n.parentNode === document.body || n.parentNode === document.documentElement) {
+              var cs = getComputedStyle(n);
+              if ((cs.position === "fixed" || cs.position === "absolute") && parseInt(cs.zIndex || "0", 10) >= 99999 && !n.id.match(/^(qb|toast|rules|auth|interview)/)) why = "overlay " + tag + (n.id ? "#" + n.id : "");
+            }
+            if (why && !seen[why]) { seen[why] = 1; S.client.ext.push({ t: now(), d: why.slice(0, 80) }); }
+          });
+        });
+      });
+      S.mo.observe(document.documentElement, { childList: true, subtree: true });
+    } catch (e) {}
+    S.onFs = function () { S.fsAt = Date.now(); };
+    document.addEventListener("fullscreenchange", S.onFs);
+    S.onResize = function () {
+      if (Date.now() - S.fsAt < 4000 || !document.fullscreenElement) return;
+      var w = window.innerWidth, h = window.innerHeight;
+      if (S.vp0 && (w < S.vp0.w * 0.88 || h < S.vp0.h * 0.88) && S.client.viewport.length < 20) S.client.viewport.push({ t: now() });
+      if (S.vp0 && w >= S.vp0.w * 0.97 && h >= S.vp0.h * 0.97) return;
+    };
+    window.addEventListener("resize", S.onResize);
+    S.onKey = function (e) {
+      try { if (e.ctrlKey || e.metaKey || e.altKey || ["Shift", "Control", "Alt", "Meta", "Tab", "Escape"].indexOf(e.key) > -1) return;
+        if (e.composedPath && e.composedPath().some(function (n) { return n && n.tagName === "ELEVENLABS-CONVAI"; })) return; } catch (x) {}
+      S.client.keys.total++;
+      var t = Date.now() / 1000; S.keyTimes.push(t); S.keyTimes = S.keyTimes.filter(function (k) { return t - k <= 8; });
+      if (S.keyTimes.length >= 5 && t - S.lastBurst > 30 && S.client.keys.bursts.length < 20) { S.lastBurst = t; S.client.keys.bursts.push(now()); }
+    };
+    document.addEventListener("keydown", S.onKey, true);
+    S.timers.push(setInterval(function () {
+      try {
+        if (window.documentPictureInPicture && window.documentPictureInPicture.window) S.client.pip = 1;
+        if (document.pictureInPictureElement) S.client.pip = 1;
+        if (window.screen && window.screen.isExtended) S.client.extScreen = true;
+        var big = (window.outerWidth - window.innerWidth > 200) || (window.outerHeight - window.innerHeight > 200);
+        S.devHits = big && !document.fullscreenElement ? S.devHits + 1 : 0;
+        if (S.devHits >= 2) S.client.devtools = 1;
+      } catch (e) {}
+    }, 3000));
+  }
+
+  // ---------- sending ----------
+  function send(final) {
+    if (!S || S.sent > 40 || typeof sessionData === "undefined" || !sessionData || !sessionData.id) return;
+    S.sent++;
+    var sec = S.sec.slice(); var enc = encodeSeries(sec);
+    var c = S.client;
+    var body = JSON.stringify({
+      action: "saveIntegrity", sessionId: sessionData.id,
+      client: { gazeStatus: c.gazeStatus, objStatus: c.objStatus, durationSec: now(), pip: c.pip, devtools: c.devtools, extScreen: c.extScreen, ext: c.ext, viewport: c.viewport, keys: c.keys, objs: c.objs },
+      series: { t0: S.t0, gaze: enc.gaze, down: enc.down, pitch: enc.pitch }
+    });
+    try { fetch(GOOGLE_SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: body, keepalive: body.length < 60000 }).catch(function () {}); } catch (e) {}
+  }
+
+  function start(stream, video) {
+    try {
+      if (S) return;
+      S = fresh();
+      startPitch(stream); startPage();
+      S.timers.push(setInterval(tickSecond, 1000));
+      S.timers.push(setInterval(function () { send(false); }, 120000));
+      S.mp = loadMediaPipe();
+      S.mp.catch(function () { S.client.gazeStatus = "unavailable"; S.client.objStatus = "unavailable"; });
+      startGaze(video); startObjects(video);
+    } catch (e) { console.warn("Integrity start failed", e); }
+  }
+  function finish() {
+    try {
+      if (!S || S.off) return;
+      tickSecond(); send(true); S.off = true;
+      S.timers.forEach(function (t) { clearTimeout(t); clearInterval(t); });
+      if (S.mo) S.mo.disconnect();
+      document.removeEventListener("fullscreenchange", S.onFs); window.removeEventListener("resize", S.onResize); document.removeEventListener("keydown", S.onKey, true);
+      try { S.face && S.face.close(); S.obj && S.obj.close(); S.ac && S.ac.close(); } catch (e) {}
+    } catch (e) {}
+  }
+  return { start: start, finish: finish, _t: { detectPitch: detectPitch, classifyGaze: classifyGaze, encodeSeries: encodeSeries, rotFromMatrix: rotFromMatrix } };
+})();
 </script>
 
 </body>
