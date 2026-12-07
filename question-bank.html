@@ -381,7 +381,7 @@
     <h2>Question Bank Interview</h2>
     <p style="font-size:13px; color:#64748B; text-align:center;">Pick the job, add one candidate or many, and each gets their own ID, password and a random set of 3 Cultural Fit + 3 Technical questions. You can add more questions from the library or write your own. The AI interviewer asks exactly the questions you approve.</p>
 
-    <label>Job Role</label>
+    <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">Job Role <button type="button" class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="openRoleModal()">+ Add job role</button></label>
     <select id="role-select"></select>
 
     <div class="mode-tabs hidden" id="mode-tabs">
@@ -397,7 +397,7 @@
     <input type="email" id="cand-email" placeholder="candidate@email.com">
     </div>
 
-    <label>Hiring Manager's Email (for completion notifications)</label>
+    <label>Your Email (for completion notifications)</label>
     <input type="email" id="rec-email" placeholder="you@company.com">
 
     <label>Hiring Company (used in the email subject and signature)</label>
@@ -683,6 +683,142 @@
   </div>
 </div>
 
+<div class="qb-overlay" id="role-overlay" role="dialog" aria-modal="true" aria-labelledby="nr-heading">
+  <div class="qb-modal" style="max-width:720px; height:auto; max-height:94vh;">
+    <div class="qb-head"><h3 id="nr-heading">Add a job role</h3><button class="secondary" onclick="closeRoleModal()">Close</button></div>
+    <div style="padding:6px 22px 18px; overflow:auto;">
+      <label>Job title</label>
+      <input type="text" id="nr-title" placeholder="e.g. Customer Support Executive" oninput="nrSlugPreview()">
+      <div class="hint" id="nr-slug"></div>
+
+      <label>Job description link (Google Drive, optional)</label>
+      <input type="url" id="nr-jd" placeholder="https://drive.google.com/...">
+      <div class="hint">Shared as &ldquo;Anyone with the link can view&rdquo;. It goes into every invitation email for this role.</div>
+
+      <label>Technical questions for this job</label>
+      <textarea id="nr-tech" style="height:150px;" placeholder="Type one question per line, or upload a file below." oninput="nrCount()"></textarea>
+      <div class="file-drop-zone" style="margin-top:8px;">Upload a .txt (one question per line) or .csv (a <b>Question</b> column, optional <b>Category</b>) &mdash; <label for="nr-file">choose a file</label>
+        <input type="file" id="nr-file" accept=".txt,.csv,text/csv,text/plain"></div>
+
+      <label>Cultural Fit questions</label>
+      <select id="nr-cf-from"></select>
+      <textarea id="nr-cf" style="height:90px; margin-top:8px;" placeholder="Optional: extra Cultural Fit questions for this job, one per line" oninput="nrCount()"></textarea>
+      <div class="hint" id="nr-count"></div>
+
+      <div id="nr-err" class="error-box"></div>
+      <button id="nr-save" onclick="saveNewRole()">Save job role</button>
+      <div class="hint">Saved to your Google Sheet straight away (tabs &ldquo;Job Roles&rdquo;, &ldquo;Question Bank&rdquo; and &ldquo;Job Descriptions&rdquo;). The role then appears in the Job Role list and gets its own interview link.</div>
+    </div>
+  </div>
+</div>
+<script>
+/* ===== ADD A JOB ROLE (synced to the backend) ===== */
+function mergeRoles(list) {
+  var n = 0;
+  (list || []).forEach(function (r) {
+    if (r && r.slug && r.title && !ROLES[r.slug]) { ROLES[r.slug] = { label: String(r.title), agentId: QB_AGENT_ID, custom: true }; n++; }
+  });
+  return n;
+}
+async function fetchCustomRoles() {
+  try {
+    var res = await fetch(GOOGLE_SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "listRoles" }) });
+    var d = JSON.parse(await res.text());
+    return mergeRoles(d.roles);
+  } catch (e) { return 0; }
+}
+function refreshRoleUI(selectSlug) {
+  var sel = document.getElementById("role-select"); if (!sel) return;
+  var prev = sel.value;
+  sel.innerHTML = "";
+  Object.keys(ROLES).forEach(function (slug) { var o = document.createElement("option"); o.value = slug; o.textContent = ROLES[slug].label; sel.appendChild(o); });
+  sel.value = ROLES[selectSlug] ? selectSlug : (ROLES[prev] ? prev : sel.options[0].value);
+  renderRoleLinks();
+  if (selectSlug) sel.dispatchEvent(new Event("change"));
+}
+function nrSlug(t) { return String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60); }
+function nrLines(text) {
+  var seen = {}, out = [];
+  String(text || "").split(/\r?\n/).forEach(function (l) {
+    l = l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim();
+    if (l && !seen[l.toLowerCase()]) { seen[l.toLowerCase()] = 1; out.push(l); }
+  });
+  return out;
+}
+function nrSlugPreview() {
+  var s = nrSlug(document.getElementById("nr-title").value);
+  document.getElementById("nr-slug").textContent = s ? "Link key: " + s + (ROLES[s] ? "  — this role already exists" : "") : "";
+}
+function nrCount() {
+  var t = nrLines(document.getElementById("nr-tech").value).length, c = nrLines(document.getElementById("nr-cf").value).length;
+  var from = document.getElementById("nr-cf-from").value;
+  document.getElementById("nr-count").textContent = t + " technical question(s)" + (c ? ", " + c + " extra Cultural Fit" : "") + (from ? ", plus the Cultural Fit questions copied from " + ROLES[from].label : "") + ".";
+}
+function openRoleModal() {
+  var cf = document.getElementById("nr-cf-from"); cf.innerHTML = "";
+  var none = document.createElement("option"); none.value = ""; none.textContent = "Don’t copy — I’ll type my own below"; cf.appendChild(none);
+  Object.keys(ROLES).forEach(function (slug) { var o = document.createElement("option"); o.value = slug; o.textContent = "Copy the Cultural Fit questions from: " + ROLES[slug].label; cf.appendChild(o); });
+  cf.value = ROLES[document.getElementById("role-select").value] ? document.getElementById("role-select").value : "";
+  cf.onchange = nrCount;
+  document.getElementById("nr-err").style.display = "none";
+  nrSlugPreview(); nrCount();
+  document.getElementById("role-overlay").classList.add("open");
+  setTimeout(function () { document.getElementById("nr-title").focus(); }, 0);
+}
+function closeRoleModal() { document.getElementById("role-overlay").classList.remove("open"); }
+function nrError(m) { var e = document.getElementById("nr-err"); e.textContent = m; e.style.display = m ? "block" : "none"; }
+
+async function nrReadFile(file) {
+  if (!file) return;
+  var text = await file.text(), tech = [], cf = [];
+  if (/\.csv$/i.test(file.name)) {
+    var rows = parseCSV(text.replace(/\t/g, ",")), qi = 0, ci = -1, start = 0;
+    if (rows.length) {
+      var head = rows[0].map(function (x) { return x.trim().toLowerCase(); });
+      if (head.indexOf("question") !== -1) { qi = head.indexOf("question"); ci = head.indexOf("category"); start = 1; }
+      else if (head.indexOf("category") !== -1) { ci = head.indexOf("category"); qi = ci === 0 ? 1 : 0; start = 1; }
+    }
+    rows.slice(start).forEach(function (r) {
+      var q = (r[qi] || "").trim(); if (!q) return;
+      if (ci >= 0 && /cultur/i.test(r[ci] || "")) cf.push(q); else tech.push(q);
+    });
+  } else { tech = nrLines(text); }
+  var t = document.getElementById("nr-tech"), c = document.getElementById("nr-cf");
+  t.value = nrLines((t.value ? t.value + "\n" : "") + tech.join("\n")).join("\n");
+  if (cf.length) c.value = nrLines((c.value ? c.value + "\n" : "") + cf.join("\n")).join("\n");
+  nrCount();
+}
+
+async function saveNewRole() {
+  nrError("");
+  var title = document.getElementById("nr-title").value.trim().replace(/\s+/g, " ");
+  var slug = nrSlug(title);
+  var jd = document.getElementById("nr-jd").value.trim();
+  var tech = nrLines(document.getElementById("nr-tech").value), cf = nrLines(document.getElementById("nr-cf").value);
+  var from = document.getElementById("nr-cf-from").value;
+  if (title.length < 3 || !slug) { nrError("Please enter the job title."); return; }
+  if (ROLES[slug]) { nrError("A job role called “" + ROLES[slug].label + "” already exists. Pick it in the Job Role list and use Manage Question Bank to edit its questions."); return; }
+  if (jd && !/^https:\/\/\S+$/i.test(jd)) { nrError("The job description link must start with https://"); return; }
+  if (!tech.length && !cf.length && !from) { nrError("Add at least one question (or copy the Cultural Fit questions from another role)."); return; }
+  if (tech.length > 150 || cf.length > 50) { nrError("Too many questions in one go (max 150 technical, 50 Cultural Fit)."); return; }
+  var btn = document.getElementById("nr-save"); btn.disabled = true; btn.textContent = "Saving...";
+  try {
+    var res = await api({ action: "saveRole", key: recruiterKey(), title: title, jd: jd, technical: tech, cultural: cf,
+      copyCulturalFrom: from ? { slug: from, label: ROLES[from].label } : null });
+    ROLES[res.slug] = { label: res.title, agentId: QB_AGENT_ID, custom: true };
+    closeRoleModal();
+    refreshRoleUI(res.slug);
+    ["nr-title", "nr-jd", "nr-tech", "nr-cf"].forEach(function (id) { document.getElementById(id).value = ""; });
+    jdStatus("Job role “" + res.title + "” added: " + res.technical + " technical and " + res.cultural + " Cultural Fit question(s) saved.", "success");
+  } catch (err) { nrError("Could not save the job role: " + err.message); }
+  finally { btn.disabled = false; btn.textContent = "Save job role"; }
+}
+document.addEventListener("DOMContentLoaded", function () {
+  var f = document.getElementById("nr-file");
+  if (f) f.addEventListener("change", function () { nrReadFile(f.files[0]); f.value = ""; });
+});
+</script>
+
 <script>
 function toggleReminderStrip() {
   document.getElementById("reminder-toggle").classList.toggle("expanded");
@@ -741,7 +877,9 @@ function roleLink(slug) {
 }
 
 window.onload = function () {
-  if (roleParam !== null) initCandidateMode(); else initRecruiterMode();
+  if (roleParam !== null) {
+    if (ROLES[roleParam]) initCandidateMode(); else fetchCustomRoles().then(initCandidateMode);  // custom roles are stored in the backend
+  } else { initRecruiterMode(); fetchCustomRoles().then(function (n) { if (n) refreshRoleUI(); }); }
 };
 
 // =========================================================
