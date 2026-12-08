@@ -376,8 +376,39 @@
     <div class="brand-subtitle">AI Candidate Screening</div>
   </div>
 
+  <!-- ===================== RECRUITER SIGN-IN ===================== -->
+  <div id="admin-login-view" class="hidden" style="max-width:380px;margin:0 auto;">
+    <h2>Recruiter sign in</h2>
+    <p style="font-size:13px; color:#64748B; text-align:center;">This area is for authorised recruiters only. Your ID and temporary password come from your hiring admin. Candidates should use the interview link they were sent.</p>
+    <label for="admin-id">Your ID (work email)</label>
+    <input type="text" id="admin-id" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <label for="admin-pass">Password</label>
+    <input type="password" id="admin-pass" autocomplete="current-password">
+    <div id="admin-err" class="error-box" role="alert"></div>
+    <button id="admin-btn" onclick="adminSignIn()">Sign in</button>
+  </div>
+
+  <div id="admin-change-view" class="hidden" style="max-width:380px;margin:0 auto;">
+    <h2 id="cp-title">Choose your password</h2>
+    <p id="cp-hint" style="font-size:13px; color:#64748B; text-align:center;"></p>
+    <label for="cp-old">Current (temporary) password</label>
+    <input type="password" id="cp-old" autocomplete="current-password">
+    <label for="cp-new">New password (at least 10 characters)</label>
+    <input type="password" id="cp-new" autocomplete="new-password">
+    <label for="cp-new2">Repeat the new password</label>
+    <input type="password" id="cp-new2" autocomplete="new-password">
+    <div id="cp-err" class="error-box" role="alert"></div>
+    <button id="cp-btn" onclick="adminChangePw()">Save new password</button>
+    <button id="cp-cancel" class="secondary" onclick="showRecruiter()">Cancel</button>
+  </div>
+
   <!-- ===================== RECRUITER VIEW (no ?role= in the link) ===================== -->
-  <div id="recruiter-view">
+  <div id="recruiter-view" class="hidden">
+    <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+      <span id="admin-who" style="font-size:12px;color:#64748B;margin-right:auto;"></span>
+      <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="showChangePassword(false)">Change password</button>
+      <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="adminSignOut()" title="Sign out of the recruiter area">Sign out</button>
+    </div>
     <h2>Question Bank Interview</h2>
     <p style="font-size:13px; color:#64748B; text-align:center;">Pick the job, add one candidate or many, and each gets their own ID, password and a random set of 3 Cultural Fit + 3 Technical questions. You can add more questions from the library or write your own. The AI interviewer asks exactly the questions you approve.</p>
 
@@ -879,8 +910,86 @@ function roleLink(slug) {
 window.onload = function () {
   if (roleParam !== null) {
     if (ROLES[roleParam]) initCandidateMode(); else fetchCustomRoles().then(initCandidateMode);  // custom roles are stored in the backend
-  } else { initRecruiterMode(); fetchCustomRoles().then(function (n) { if (n) refreshRoleUI(); }); }
+  } else { adminGate(); }
 };
+
+// ---- recruiter sign-in (the real check happens in the backend; this only shows/hides the screens) ----
+function showAdminLogin(msg) {
+  adminToken = "";
+  try { sessionStorage.removeItem("qbAdminToken"); } catch (e) {}
+  recruiterReady = false;
+  document.getElementById("recruiter-view").classList.add("hidden");
+  document.getElementById("admin-change-view").classList.add("hidden");
+  document.getElementById("admin-login-view").classList.remove("hidden");
+  const err = document.getElementById("admin-err"); err.textContent = msg || ""; err.style.display = msg ? "block" : "none";
+  document.getElementById("admin-pass").value = "";
+}
+function setWho(name) { const w = document.getElementById("admin-who"); if (w) w.textContent = name ? "Signed in as " + name : ""; }
+function showChangePassword(forced) {
+  document.getElementById("admin-login-view").classList.add("hidden");
+  document.getElementById("recruiter-view").classList.add("hidden");
+  document.getElementById("admin-change-view").classList.remove("hidden");
+  document.getElementById("cp-title").textContent = forced ? "Choose your password" : "Change your password";
+  document.getElementById("cp-hint").textContent = forced ? "This is your first sign-in (or your password was reset). Choose a password only you know before you continue." : "Enter your current password, then a new one.";
+  document.getElementById("cp-cancel").classList.toggle("hidden", !!forced);
+  ["cp-old", "cp-new", "cp-new2"].forEach(function (id) { document.getElementById(id).value = ""; });
+  const e = document.getElementById("cp-err"); e.style.display = "none";
+}
+async function adminChangePw() {
+  const o = document.getElementById("cp-old").value, n = document.getElementById("cp-new").value, n2 = document.getElementById("cp-new2").value;
+  const err = document.getElementById("cp-err"), btn = document.getElementById("cp-btn");
+  err.style.display = "none";
+  const fail = function (m) { err.textContent = m; err.style.display = "block"; };
+  if (!o || !n) { fail("Fill in the current and the new password."); return; }
+  if (n.length < 10) { fail("The new password must be at least 10 characters."); return; }
+  if (n !== n2) { fail("The two new passwords don't match."); return; }
+  btn.disabled = true; btn.textContent = "Saving...";
+  try {
+    const res = await api({ action: "adminChangePassword", key: adminToken, oldPassword: o, newPassword: n });
+    adminToken = res.token; try { sessionStorage.setItem("qbAdminToken", res.token); } catch (e) {}
+    setWho(res.name); showRecruiter();
+  } catch (e) { fail(e.message); }
+  finally { btn.disabled = false; btn.textContent = "Save new password"; }
+}
+function showRecruiter() {
+  document.getElementById("admin-login-view").classList.add("hidden");
+  document.getElementById("admin-change-view").classList.add("hidden");
+  document.getElementById("recruiter-view").classList.remove("hidden");
+  if (!recruiterReady) { recruiterReady = true; initRecruiterMode(); fetchCustomRoles().then(function (n) { if (n) refreshRoleUI(); }); }
+}
+function adminGate() {
+  let t = ""; try { t = sessionStorage.getItem("qbAdminToken") || ""; } catch (e) {}
+  ["admin-id", "admin-pass"].forEach(function (id) {
+    document.getElementById(id).addEventListener("keydown", function (e) { if (e.key === "Enter") adminSignIn(); });
+  });
+  if (t) {
+    adminToken = t; showRecruiter();
+    api({ action: "adminCheck", key: t }).then(function (r) { if (r.mustChange) showChangePassword(true); else setWho(r.name); }).catch(function () {});
+  }
+  else showAdminLogin("");
+}
+async function adminSignIn() {
+  const id = document.getElementById("admin-id").value.trim(), pw = document.getElementById("admin-pass").value;
+  const err = document.getElementById("admin-err"), btn = document.getElementById("admin-btn");
+  err.style.display = "none";
+  if (!id || !pw) { err.textContent = "Enter your Admin ID and password."; err.style.display = "block"; return; }
+  btn.disabled = true; btn.textContent = "Signing in...";
+  try {
+    const res = await api({ action: "adminLogin", id: id, password: pw });
+    adminToken = res.token;
+    try { sessionStorage.setItem("qbAdminToken", res.token); } catch (e) {}
+    document.getElementById("admin-pass").value = "";
+    setWho(res.name);
+    if (res.mustChange) showChangePassword(true); else showRecruiter();
+  } catch (e) { err.textContent = e.message; err.style.display = "block"; }
+  finally { btn.disabled = false; btn.textContent = "Sign in"; }
+}
+async function adminSignOut() {
+  const t = adminToken;
+  try { await api({ action: "adminLogout", key: t }); } catch (e) {}
+  recruiterReady = false;
+  showAdminLogin("You have been signed out.");
+}
 
 // =========================================================
 // RECRUITER SIDE
@@ -951,7 +1060,9 @@ let qbSelected = [];    // ordered array of ids
 let qbPending = null;   // {slug, name, candEmail, recEmail}
 const CAT_CF = "Cultural Fit", CAT_TC = "Technical";
 
-function recruiterKey() { return (document.getElementById("rec-key").value || "").trim(); }
+var adminToken = "";   // session token from the sign-in (kept only for this browser tab)
+var recruiterReady = false;
+function recruiterKey() { return adminToken; }
 
 async function api(body) {
   const res = await fetch(GOOGLE_SCRIPT_URL, {
@@ -963,7 +1074,7 @@ async function api(body) {
   let data;
   try { data = JSON.parse(text); } catch (e) { throw new Error("Unexpected response from server: " + text.slice(0, 120)); }
   if (data.error) {
-    if (/recruiter key/i.test(data.error)) document.getElementById("key-wrap").classList.remove("hidden");
+    if (/sign in again/i.test(data.error) && body.action !== "adminLogin") { try { showAdminLogin("Your session has ended. Please sign in again."); } catch (e) {} }
     throw new Error(data.error);
   }
   return data;
