@@ -474,6 +474,13 @@
       <h2 style="font-size:17px; margin-top:24px;">Candidates</h2>
       <p style="font-size:12.5px; color:#64748B; text-align:center;">One candidate or many, same role. Each gets their own ID, password and a fresh random 3 Cultural Fit + 3 Technical set.</p>
       <div class="jd-tools" style="justify-content:center;"><button class="secondary" onclick="bulkOpenManage()">Manage Question Bank</button></div>
+      <div class="qb-custom" id="bulk-qmode-box" style="margin-top:12px;">
+        <div style="font-size:12px;font-weight:700;color:#1D4ED8;">Question set for this batch</div>
+        <label style="font-weight:400;display:flex;gap:8px;align-items:flex-start;margin:8px 0 4px;"><input type="radio" name="bulk-qmode" value="random" checked style="width:auto;margin-top:3px;"> <span>Random set for each candidate (3 Cultural Fit + 3 Technical)</span></label>
+        <label style="font-weight:400;display:flex;gap:8px;align-items:flex-start;margin:4px 0 8px;"><input type="radio" name="bulk-qmode" value="fixed" style="width:auto;margin-top:3px;"> <span>Fixed question set for this job &mdash; everyone gets the same questions in the same order</span></label>
+        <div class="row"><button class="secondary" onclick="fixedOpenEditor()">Edit fixed question set</button></div>
+        <div class="hint" id="fixed-status" style="margin-top:6px;"></div>
+      </div>
 
       <div id="bulk-group-wrap" class="hidden">
         <label>Candidate group (which technical questions to draw from)</label>
@@ -493,6 +500,7 @@
         <hr class="section-divider">
         <h2 style="font-size:16px; margin-top:16px;">2. Review</h2>
         <div class="hint" id="bulk-summary" style="margin-bottom:8px;"></div>
+        <div class="hint hidden" id="bulk-fixed-note" style="margin:8px 0;"><b>Fixed question set:</b> every candidate in this batch gets the same questions in the same order. To change them, use &ldquo;Edit fixed question set&rdquo; above and prepare the batch again.</div>
         <div id="bulk-table"></div>
         <div class="qb-custom" id="bulk-add-box">
           <div style="font-size:12px;font-weight:700;color:#1D4ED8;">Add more questions</div>
@@ -872,7 +880,7 @@ const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyM9uWIB5XwQJ
 // JD and candidate name are all sent to it as variables for each candidate.
 // Create a NEW agent for this (so the older Interview page is not affected),
 // then paste its agent ID here.
-const QB_AGENT_ID = "agent_8301m8yxcg12fvnrgd5zmdm2xp8h";
+const QB_AGENT_ID = "PASTE_YOUR_SINGLE_AGENT_ID_HERE";
 
 const ROLES = {
   "forward-deployed-engineer": { label: "Forward Deployed Engineer", agentId: QB_AGENT_ID },
@@ -1915,8 +1923,13 @@ async function bulkPrepare() {
     document.getElementById("bulk-group-wrap").classList.remove("hidden");
   } else { document.getElementById("bulk-group-wrap").classList.add("hidden"); }
 
-  bulk.slug = slug; bulk.created = false;
-  bulk.rows = parsed.people.map(function (p) { return { name: p.name, email: p.email, questions: bulkRoll(), id: "", pass: "", open: false }; });
+  let fixedQs = null;
+  if (bulkMode() === "fixed") {
+    try { fixedQs = await fixedLoad(slug); } catch (err) { bulkError("Could not load the fixed question set: " + err.message); return; }
+    if (!fixedQs) { bulkError("There is no fixed question set for " + role.label + " yet. Click \u201cEdit fixed question set\u201d to create it, or switch to random sets."); return; }
+  }
+  bulk.slug = slug; bulk.created = false; bulk.fixed = !!fixedQs; bulk.fixedQs = fixedQs;
+  bulk.rows = parsed.people.map(function (p) { return { name: p.name, email: p.email, questions: fixedQs ? fixedCopy(fixedQs) : bulkRoll(), id: "", pass: "", open: false }; });
   bulk.skipped = parsed.skipped;
   document.getElementById("bulk-export").classList.add("hidden");
   document.getElementById("bulk-review").classList.remove("hidden");
@@ -1926,7 +1939,7 @@ async function bulkPrepare() {
 }
 
 function bulkRerollAll() {
-  if (bulk.created) return;
+  if (bulk.created || bulk.fixed) return;
   bulk.rows.forEach(function (r) { r.questions = rollKeep(r); });
   renderBulkTable();
 }
@@ -1941,7 +1954,8 @@ function jdLinkNote() {
 function renderBulkTable() {
   const wrap = document.getElementById("bulk-table");
   wrap.innerHTML = "";
-  document.getElementById("bulk-reroll-all").style.display = bulk.created ? "none" : "";
+  document.getElementById("bulk-reroll-all").style.display = (bulk.created || bulk.fixed) ? "none" : "";
+  document.getElementById("bulk-fixed-note").classList.toggle("hidden", !bulk.fixed);
   const sum = document.getElementById("bulk-summary");
   sum.textContent = bulk.rows.length + " candidate(s). " + jdLinkNote() +
     (bulk.skipped && bulk.skipped.length ? " Skipped " + bulk.skipped.length + ": " + bulk.skipped.slice(0, 5).join("; ") + (bulk.skipped.length > 5 ? "..." : "") : "");
@@ -1960,7 +1974,11 @@ function renderBulkTable() {
     const view = document.createElement("button"); view.className = "small"; view.textContent = r.open ? "Hide questions" : "Questions";
     view.onclick = function () { r.open = !r.open; renderBulkTable(); };
     act.appendChild(view);
-    if (!bulk.created) {
+    if (!bulk.created && bulk.fixed) {
+      const rm0 = document.createElement("button"); rm0.className = "small rmb"; rm0.textContent = "Remove";
+      rm0.onclick = function () { bulk.rows.splice(i, 1); if (!bulk.rows.length) document.getElementById("bulk-review").classList.add("hidden"); renderBulkTable(); };
+      act.appendChild(rm0);
+    } else if (!bulk.created) {
       const ad = document.createElement("button"); ad.className = "small"; ad.textContent = "+ Add";
       ad.title = "Add questions from the library or write your own for this candidate only";
       ad.onclick = function () { bulkOpenLibrary(i); };
@@ -1981,10 +1999,10 @@ function renderBulkTable() {
       r.questions.forEach(function (q, qi) {
         const row = document.createElement("div"); row.className = "bulk-qrow";
         const b = document.createElement("span"); b.className = "qb-badge " + (q.category === CAT_CF ? "cf" : "tc"); b.textContent = q.category === CAT_CF ? "CULTURE" : "TECH";
-        const ta = document.createElement("textarea"); ta.value = q.text; ta.disabled = bulk.created;
+        const ta = document.createElement("textarea"); ta.value = q.text; ta.disabled = bulk.created || !!bulk.fixed;
         ta.addEventListener("input", function () { q.text = ta.value; autosize(ta); });
         row.appendChild(b); row.appendChild(ta);
-        if (!bulk.created) { const x = document.createElement("button"); x.className = "small rmb"; x.textContent = "\u2715"; x.title = "Remove this question"; x.style.cssText = "width:auto;margin:0;padding:4px 9px;"; x.onclick = function () { r.questions.splice(qi, 1); renderBulkTable(); }; row.appendChild(x); }
+        if (!bulk.created && !bulk.fixed) { const x = document.createElement("button"); x.className = "small rmb"; x.textContent = "\u2715"; x.title = "Remove this question"; x.style.cssText = "width:auto;margin:0;padding:4px 9px;"; x.onclick = function () { r.questions.splice(qi, 1); renderBulkTable(); }; row.appendChild(x); }
         dt.appendChild(row);
         setTimeout(function () { autosize(ta); }, 0);
       });
@@ -1994,7 +2012,7 @@ function renderBulkTable() {
   tbl.appendChild(tb); wrap.appendChild(tbl);
   const sa = document.getElementById("bulk-selall");
   if (sa) { sa.checked = bulk.rows.length > 0 && bulk.rows.every(function (r) { return r.sel; }); sa.onchange = function () { bulk.rows.forEach(function (r) { r.sel = sa.checked; }); renderBulkTable(); }; }
-  document.getElementById("bulk-add-box").style.display = bulk.created ? "none" : "";
+  document.getElementById("bulk-add-box").style.display = (bulk.created || bulk.fixed) ? "none" : "";
 }
 
 function copyPlain(text, btn) {
@@ -2825,15 +2843,24 @@ async function bulkOpenBank(mode, rowIdx) {
     setupGroupFilter();
     qbPending = { slug: slug, name: "", candEmail: "", recEmail: document.getElementById("rec-email").value.trim(), jd: "", resume: "" };
     qbSelected = [];
+    if (mode === "fixed") { // start from the saved fixed set (library items are matched by text, anything else becomes a custom entry)
+      var cur = await fixedLoad(slug);
+      (cur || []).forEach(function (fq, i) {
+        var cat = fq.category === CAT_CF ? CAT_CF : CAT_TC;
+        var hit = qbBank.filter(function (b) { return b.category === cat && b.question === fq.question && qbSelected.indexOf(b.id) === -1; })[0];
+        if (hit) { qbSelected.push(hit.id); return; }
+        var id = "fx" + i; qbBank.push({ id: id, category: cat, question: "", text: fq.question, save: false, custom: true, row: 0, group: "" }); qbSelected.push(id);
+      });
+    }
     bulkCtx = { mode: mode, targets: targets };
     document.getElementById("qb-ai-btn").disabled = true;
     document.getElementById("qb-ai-hint").textContent = "AI personalisation needs one candidate's resume, so it isn't available for bulk. Use the library or write your own question.";
     document.getElementById("qb-ai-list").innerHTML = "";
     document.getElementById("qb-search").value = "";
-    document.getElementById("qb-title").textContent = mode === "manage" ? "Manage Question Bank — " + role.label
+    document.getElementById("qb-title").textContent = mode === "fixed" ? "Fixed Question Set — " + role.label : mode === "manage" ? "Manage Question Bank — " + role.label
       : "Add questions for " + (targets.length === 1 ? bulk.rows[targets[0]].name : targets.length + " candidates");
     var cb = document.getElementById("qb-confirm");
-    cb.textContent = "Add to " + (targets.length === 1 ? "this candidate" : targets.length + " candidates");
+    cb.textContent = mode === "fixed" ? "Save fixed set" : "Add to " + (targets.length === 1 ? "this candidate" : targets.length + " candidates");
     document.getElementById("qb-overlay").classList.add("open");
     renderBank(); renderSelected();
     if (mode === "manage") { cb.style.display = "none"; document.getElementById("qb-foot-msg").textContent = "Edits and deletions here are saved to the bank straight away."; }
@@ -2853,6 +2880,7 @@ function bulkAfterBank() { // called from closeBank()
 }
 
 async function bulkConfirm() { // called from confirmSelection()
+  if (bulkCtx && bulkCtx.mode === "fixed") return fixedConfirm();
   if (!bulkCtx || bulkCtx.mode !== "append" || !qbSelected.length) return;
   var picked = qbSelected.map(qbById);
   if (picked.some(function (q) { return !q.text.trim(); })) { showBankMsg("One of the selected questions is empty. Fill it in or cut it."); return; }
@@ -2882,7 +2910,57 @@ async function bulkConfirm() { // called from confirmSelection()
   } finally { btn.disabled = false; }
 }
 
+
+/* ---------- fixed question set per job ---------- */
+function bulkMode() { const r = document.querySelector('input[name="bulk-qmode"]:checked'); return r ? r.value : "random"; }
+function fixedCopy(list) { return list.map(function (q) { return { category: q.category === CAT_CF ? CAT_CF : CAT_TC, text: q.question, fixed: true }; }); }
+async function fixedLoad(slug) {
+  const d = await api({ action: "getFixedSet", role: slug, key: recruiterKey() });
+  return d.questions && d.questions.length ? d.questions : null;
+}
+async function fixedRefreshStatus() {
+  const el = document.getElementById("fixed-status"); if (!el) return;
+  const slug = document.getElementById("role-select").value;
+  if (!ROLES[slug]) { el.textContent = ""; return; }
+  try {
+    const f = await fixedLoad(slug);
+    el.textContent = f ? "Fixed set saved for " + ROLES[slug].label + " (" + f.filter(function (q) { return q.category === CAT_CF; }).length + " Cultural Fit + " + f.filter(function (q) { return q.category !== CAT_CF; }).length + " Technical)."
+      : "No fixed set saved for " + ROLES[slug].label + " yet. Click \u201cEdit fixed question set\u201d to create one.";
+  } catch (e) { el.textContent = ""; }
+}
+function fixedOpenEditor() { return bulkOpenBank("fixed"); }
+async function fixedConfirm() {
+  const picked = qbSelected.map(qbById);
+  if (picked.some(function (q) { return !q.text.trim(); })) { showBankMsg("One of the selected questions is empty. Fill it in or cut it."); return; }
+  const cf = picked.filter(function (q) { return q.category === CAT_CF; }).length, tc = picked.length - cf;
+  if (cf !== 3 || tc !== 3) { showBankMsg("The fixed set needs exactly 3 Cultural Fit and 3 Technical questions. You have " + cf + " Cultural Fit and " + tc + " Technical."); return; }
+  const slug = qbPending.slug, btn = document.getElementById("qb-confirm");
+  btn.disabled = true;
+  try {
+    const toSave = picked.filter(function (q) { return q.save && q.text.trim() && (q.custom || q.text.trim() !== q.question); })
+      .map(function (q) { return { role: slug, category: q.category, question: q.text.trim(), group: q.category === CAT_TC ? (q.group || bulkGroup()) : "" }; });
+    const questions = picked.map(function (q) { return { category: q.category, question: q.text.trim() }; });
+    await api({ action: "saveFixedSet", role: slug, key: recruiterKey(), questions: questions });
+    let note = "";
+    if (toSave.length) {
+      try { await api({ action: "addQuestionToBank", key: recruiterKey(), rows: toSave }); note = " " + toSave.length + " question(s) also saved to the Question Bank."; }
+      catch (e) { note = " (Saving to the Question Bank failed: " + e.message + ")"; }
+    }
+    closeBank();
+    if (bulk.rows.length && !bulk.created && bulk.fixed && bulk.slug === slug) {
+      bulk.fixedQs = questions; bulk.rows.forEach(function (r) { r.questions = fixedCopy(questions); }); renderBulkTable();
+    }
+    const el = document.getElementById("fixed-status"); if (el) el.textContent = "Fixed set saved." + note + " New batches that use it get these questions; invitations already created keep theirs.";
+  } catch (err) { showBankMsg("Could not save the fixed set: " + err.message); }
+  finally { btn.disabled = false; }
+}
+document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll('input[name="bulk-qmode"]').forEach(function (r) { r.addEventListener("change", function () { if (bulkMode() === "fixed") fixedRefreshStatus(); else document.getElementById("fixed-status").textContent = ""; }); });
+  document.getElementById("role-select").addEventListener("change", function () { if (bulkMode() === "fixed") fixedRefreshStatus(); });
+});
+
 function rollKeep(r) {
+  if (bulk.fixed && bulk.fixedQs) return fixedCopy(bulk.fixedQs);
   var keep = r.questions.filter(function (q) { return q.custom; });
   var texts = keep.map(function (q) { return q.text.trim().toLowerCase(); });
   return bulkRoll().filter(function (q) { return texts.indexOf(q.text.trim().toLowerCase()) === -1; }).concat(keep);
