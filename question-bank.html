@@ -271,6 +271,12 @@
   .qb-badge { font-size:10px; font-weight:700; padding:2px 7px; border-radius:10px; flex-shrink:0; margin-top:2px; }
   .qb-badge.cf { background:#DCFCE7; color:#166534; }
   .qb-badge.tc { background:#DBEAFE; color:#1D4ED8; }
+  .qb-badge.rs { background:#FEF3C7; color:#92400E; }
+  .cc-id { max-width:520px; margin:14px auto 0; padding:14px; border:1px solid #CBD5E1; border-radius:12px; text-align:left; background:#F8FAFC; }
+  .cc-id h3 { margin:0 0 6px; font-size:16px; }
+  .cc-id p { font-size:13px; margin:0 0 10px; }
+  .cc-id img { width:100%; max-width:420px; display:block; margin:10px auto; border-radius:10px; border:2px solid #22C55E; }
+  .rs-q { margin:8px 0; } .rs-q textarea { height:70px; } .rs-why { font-size:12px; color:#64748B; margin-top:2px; }
   .qb-drop { min-height:120px; border:2px dashed #CBD5E1; border-radius:10px; padding:8px; margin-top:8px; }
   .qb-drop.over { border-color:#2563EB; background:#EFF6FF; }
   .qb-drop-empty { color:#94A3B8; font-size:13px; text-align:center; padding:26px 8px; }
@@ -577,7 +583,7 @@
     <input type="text" id="access-password" placeholder="Format: XX-XXX-123456" style="text-align:center; max-width:320px; font-size:16px; margin:20px 0;"><br>
     <label style="font-weight:400; display:flex; align-items:flex-start; gap:8px; max-width:400px; margin:16px auto; text-align:left; font-size:13px; color:#94A3B8;">
       <input type="checkbox" id="consent-checkbox" style="width:auto; margin-top:2px;">
-      I consent to this session recording my webcam, microphone, and screen activity, and to automated checks of this session (where I look, my voice pitch and tone, objects such as a phone in view, and browser activity such as typing or added extensions). Only scores and a timeline are kept from these checks, not images, and they are shared with the hiring company, whose reviewers make the final decision.
+      I consent to this session recording my webcam, microphone, and screen activity, and to automated checks of this session (where I look, my voice pitch and tone, objects such as a phone in view, and browser activity such as typing or added extensions). Only scores and a timeline are kept from these checks, not images, and they are shared with the hiring company, whose reviewers make the final decision. I also consent to a photo of me holding my government ID card (Aadhaar or PAN) being taken before the interview and stored securely by the hiring company so a person can confirm my identity.
     </label>
     <label style="font-weight:400; display:flex; align-items:flex-start; gap:8px; max-width:400px; margin:16px auto; text-align:left; font-size:13px; color:#94A3B8;">
       <input type="checkbox" id="consent-checkbox-2" style="width:auto; margin-top:2px;">
@@ -606,7 +612,7 @@
   <!-- ===================== CANDIDATE: CAMERA CHECK ===================== -->
   <div id="camcheck-view" class="hidden" style="text-align:center;">
     <h2>Camera Check</h2>
-    <p style="font-size:14px;max-width:520px;margin:0 auto;">Before we begin, make sure you are clearly visible. Sit facing the camera in a well-lit place, keep your head level, and keep your face and hair centred inside the oval.</p>
+    <p style="font-size:14px;max-width:520px;margin:0 auto;">Before we begin, make sure you are clearly visible. Sit facing the camera in a well-lit place, keep your head level, and keep your face and hair centred inside the oval. Then you will be asked to show your ID card next to your face.</p>
     <div class="cc-stage"><video id="cc-video" autoplay playsinline muted></video><div class="cc-oval" id="cc-oval"></div></div>
     <canvas id="cc-canvas" width="64" height="48" style="display:none"></canvas>
     <ul class="cc-list" id="cc-list">
@@ -617,8 +623,17 @@
       <li data-k="light"><span class="cc-ic">&#9675;</span> Good lighting</li>
     </ul>
     <div id="cc-msg" class="cc-msg" aria-live="polite"></div>
+    <div id="cc-id" class="cc-id hidden">
+      <h3>Step 2: Show your ID</h3>
+      <p>Hold your <b>Aadhaar or PAN card</b> next to your face, facing the camera, so that your face and the card are both clear and the card details can be read. Then press <b>Take photo</b>. This photo is required to start.</p>
+      <button id="cc-snap" onclick="camCheckSnap()" style="max-width:320px;">Take photo</button>
+      <div id="cc-prev-wrap" class="hidden">
+        <img id="cc-prev" alt="Preview of your photo with your ID">
+        <button id="cc-retake" class="secondary" onclick="camCheckRetake()" style="max-width:320px;">Retake photo</button>
+      </div>
+    </div>
     <button id="cc-go" onclick="camCheckContinue()" style="max-width:320px;" disabled>Start Interview</button>
-    <button id="cc-skip" class="secondary hidden" onclick="camCheckContinue()" style="max-width:320px;">Continue without the automatic check</button>
+    <button id="cc-skip" class="secondary hidden" onclick="camCheckSkip()" style="max-width:320px;">Continue without the automatic check</button>
     <button id="cc-retry" class="secondary hidden" onclick="startCamCheck()" style="max-width:320px;">Try the camera again</button>
     <div id="cc-err" class="error-box"></div>
   </div>
@@ -628,7 +643,7 @@
     <div class="live-badge-focus"><span class="live-dot"></span> LIVE PROCTORING ACTIVATED</div>
     <h2 style="margin-top:16px;">Interview System Active</h2>
     <p style="font-size:14px; max-width:520px; margin:0 auto;">
-      Click the <strong> start a call button in the bottom-right corner(below need help text)</strong> of your screen to begin speaking with the AI interviewer.
+      Click the <strong>call button in the bottom-right corner</strong> of your screen to begin speaking with the AI interviewer.
     </p>
 
     <div class="interview-hero">
@@ -644,7 +659,7 @@
               <path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.24.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>
             </svg>
           </div>
-          <div class="ai-panel-text">Your AI interviewer is in the start a call window at the bottom-right of your screen (below need help text) . Click its start a call button to start, then speak naturally.</div>
+          <div class="ai-panel-text">Your AI interviewer is in the call window at the bottom-right of your screen. Click its call button to start, then speak naturally.</div>
         </div>
       </div>
     </div>
@@ -720,6 +735,26 @@
   </div>
 </div>
 
+<div class="qb-overlay" id="rs-overlay" role="dialog" aria-modal="true" aria-labelledby="rs-heading">
+  <div class="qb-modal" style="max-width:720px; height:auto; max-height:94vh;">
+    <div class="qb-head"><h3 id="rs-heading">Resume</h3><button class="secondary" onclick="resumeClose()">Close</button></div>
+    <div style="padding:6px 22px 18px; overflow:auto;">
+      <label>Candidate resume</label>
+      <div class="file-drop-zone">Upload a PDF, Word (.docx) or .txt file &mdash; <label for="rs-file">choose a file</label>
+        <input type="file" id="rs-file" accept=".pdf,.docx,.txt,.md" onchange="resumeFile(this)"></div>
+      <textarea id="rs-text" style="height:170px; margin-top:8px;" placeholder="...or paste the resume text here"></textarea>
+      <div class="hint">The resume text is sent to Google Gemini to write the questions and is saved in your Sessions sheet (column &ldquo;Resume Profile&rdquo;). It is personal data, so use it only for this hiring process.</div>
+      <div id="rs-err" class="error-box"></div>
+      <button id="rs-gen" onclick="resumeGenerate()">Generate 2 questions from this resume</button>
+      <div id="rs-out" class="hidden">
+        <label>Suggested questions (edit if you like)</label>
+        <div id="rs-list"></div>
+        <button id="rs-apply" onclick="resumeApply()">Add these 2 questions to this candidate</button>
+      </div>
+      <button id="rs-clear" class="secondary hidden" onclick="resumeClear()" style="margin-top:8px;">Remove resume and its questions</button>
+    </div>
+  </div>
+</div>
 <div class="qb-overlay" id="role-overlay" role="dialog" aria-modal="true" aria-labelledby="nr-heading">
   <div class="qb-modal" style="max-width:720px; height:auto; max-height:94vh;">
     <div class="qb-head"><h3 id="nr-heading">Add a job role</h3><button class="secondary" onclick="closeRoleModal()">Close</button></div>
@@ -1974,6 +2009,12 @@ function renderBulkTable() {
     const view = document.createElement("button"); view.className = "small"; view.textContent = r.open ? "Hide questions" : "Questions";
     view.onclick = function () { r.open = !r.open; renderBulkTable(); };
     act.appendChild(view);
+    if (!bulk.created) {
+      const rb = document.createElement("button"); rb.className = "small"; rb.textContent = r.resume ? "Resume \u2713" : "+ Resume";
+      rb.title = "Add this candidate's resume and get 2 personal questions from it";
+      rb.onclick = function () { resumeOpen(i); };
+      act.appendChild(rb);
+    }
     if (!bulk.created && bulk.fixed) {
       const rm0 = document.createElement("button"); rm0.className = "small rmb"; rm0.textContent = "Remove";
       rm0.onclick = function () { bulk.rows.splice(i, 1); if (!bulk.rows.length) document.getElementById("bulk-review").classList.add("hidden"); renderBulkTable(); };
@@ -1998,11 +2039,11 @@ function renderBulkTable() {
       const dr = document.createElement("tr"); const dt = document.createElement("td"); dt.colSpan = 7; dt.className = "bulk-q";
       r.questions.forEach(function (q, qi) {
         const row = document.createElement("div"); row.className = "bulk-qrow";
-        const b = document.createElement("span"); b.className = "qb-badge " + (q.category === CAT_CF ? "cf" : "tc"); b.textContent = q.category === CAT_CF ? "CULTURE" : "TECH";
-        const ta = document.createElement("textarea"); ta.value = q.text; ta.disabled = bulk.created || !!bulk.fixed;
+        const b = document.createElement("span"); b.className = "qb-badge " + (q.resume ? "rs" : q.category === CAT_CF ? "cf" : "tc"); b.textContent = q.resume ? "RESUME" : q.category === CAT_CF ? "CULTURE" : "TECH";
+        const ta = document.createElement("textarea"); ta.value = q.text; ta.disabled = bulk.created || (!!bulk.fixed && !q.resume);
         ta.addEventListener("input", function () { q.text = ta.value; autosize(ta); });
         row.appendChild(b); row.appendChild(ta);
-        if (!bulk.created && !bulk.fixed) { const x = document.createElement("button"); x.className = "small rmb"; x.textContent = "\u2715"; x.title = "Remove this question"; x.style.cssText = "width:auto;margin:0;padding:4px 9px;"; x.onclick = function () { r.questions.splice(qi, 1); renderBulkTable(); }; row.appendChild(x); }
+        if (!bulk.created && (!bulk.fixed || q.resume)) { const x = document.createElement("button"); x.className = "small rmb"; x.textContent = "\u2715"; x.title = "Remove this question"; x.style.cssText = "width:auto;margin:0;padding:4px 9px;"; x.onclick = function () { r.questions.splice(qi, 1); renderBulkTable(); }; row.appendChild(x); }
         dt.appendChild(row);
         setTimeout(function () { autosize(ta); }, 0);
       });
@@ -2033,7 +2074,7 @@ async function bulkCreate() {
       action: "createQBSessionsBulk", key: recruiterKey(), role: bulk.slug, roleLabel: role.label, passPrefix: passPrefixFor(bulk.slug),
       recruiterEmail: document.getElementById("rec-email").value.trim(),
       jd: currentJdInfo().text,
-      candidates: bulk.rows.map(function (r) { return { name: r.name, email: r.email, questions: r.questions.map(function (q) { return q.text.trim(); }) }; })
+      candidates: bulk.rows.map(function (r) { return { name: r.name, email: r.email, resume: r.resume || "", questions: r.questions.map(function (q) { return q.text.trim(); }) }; })
     });
     (data.results || []).forEach(function (res) { const r = bulk.rows[res.index]; if (r) { r.id = res.sessionId; r.pass = res.passcode; } });
     if (bulk.rows.some(function (r) { return !r.pass; })) throw new Error("The server did not return a password for every candidate. Check the Sessions sheet.");
@@ -2960,10 +3001,71 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 
 function rollKeep(r) {
-  if (bulk.fixed && bulk.fixedQs) return fixedCopy(bulk.fixedQs);
+  if (bulk.fixed && bulk.fixedQs) return fixedCopy(bulk.fixedQs).concat(r.questions.filter(function (q) { return q.resume; }));
   var keep = r.questions.filter(function (q) { return q.custom; });
   var texts = keep.map(function (q) { return q.text.trim().toLowerCase(); });
   return bulkRoll().filter(function (q) { return texts.indexOf(q.text.trim().toLowerCase()) === -1; }).concat(keep);
+}
+
+/* ---------- recruiter: resume -> 2 personal questions ---------- */
+var RS = { idx: -1, gen: null };
+function resumeErr(m) { const e = document.getElementById("rs-err"); e.textContent = m || ""; e.style.display = m ? "block" : "none"; }
+function resumeOpen(i) {
+  const r = bulk.rows[i]; if (!r || bulk.created) return;
+  RS.idx = i; RS.gen = null;
+  document.getElementById("rs-heading").textContent = "Resume: " + r.name;
+  document.getElementById("rs-text").value = r.resume || "";
+  document.getElementById("rs-file").value = "";
+  document.getElementById("rs-out").classList.add("hidden");
+  document.getElementById("rs-list").innerHTML = "";
+  document.getElementById("rs-clear").classList.toggle("hidden", !r.resume);
+  resumeErr("");
+  document.getElementById("rs-overlay").classList.add("open");
+}
+function resumeClose() { document.getElementById("rs-overlay").classList.remove("open"); RS.idx = -1; }
+async function resumeFile(inp) {
+  const f = inp.files && inp.files[0]; if (!f) return;
+  resumeErr("");
+  try {
+    const t = (await extractFileText(f) || "").replace(/\r/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    if (t.length < 80) throw new Error("Very little text could be read from this file (it may be a scanned image). Paste the text instead.");
+    document.getElementById("rs-text").value = t.slice(0, 12000);
+  } catch (e) { resumeErr(e.message || "Could not read this file. Paste the text instead."); }
+}
+async function resumeGenerate() {
+  const r = bulk.rows[RS.idx]; if (!r) return;
+  const text = document.getElementById("rs-text").value.trim();
+  if (text.length < 80) { resumeErr("Add the resume first (upload a file or paste the text)."); return; }
+  resumeErr("");
+  const btn = document.getElementById("rs-gen"); btn.disabled = true; const old = btn.textContent; btn.textContent = "Reading the resume...";
+  try {
+    const d = await api({ action: "generateResumeQuestions", key: recruiterKey(), resume: text, roleLabel: ROLES[bulk.slug].label, jd: currentJdInfo().text,
+      existing: r.questions.filter(function (q) { return !q.resume; }).map(function (q) { return q.text; }) });
+    RS.gen = d.questions || [];
+    const list = document.getElementById("rs-list"); list.innerHTML = "";
+    RS.gen.forEach(function (x, k) {
+      const w = document.createElement("div"); w.className = "rs-q";
+      const ta = document.createElement("textarea"); ta.value = x.q; ta.id = "rs-q" + k;
+      const why = document.createElement("div"); why.className = "rs-why"; why.textContent = x.why ? "Why: " + x.why : "";
+      w.appendChild(ta); w.appendChild(why); list.appendChild(w);
+    });
+    document.getElementById("rs-out").classList.remove("hidden");
+    document.getElementById("rs-apply").textContent = "Add these 2 questions to " + r.name;
+  } catch (e) { resumeErr(e.message); }
+  btn.disabled = false; btn.textContent = RS.gen ? "Generate again" : old;
+}
+function resumeApply() {
+  const r = bulk.rows[RS.idx]; if (!r || !RS.gen) return;
+  const qs = [0, 1].map(function (k) { const t = document.getElementById("rs-q" + k); return t ? t.value.trim() : ""; }).filter(function (x) { return x; });
+  if (qs.length < 2) { resumeErr("Both questions need some text."); return; }
+  r.resume = document.getElementById("rs-text").value.trim().slice(0, 12000);
+  r.questions = r.questions.filter(function (q) { return !q.resume; }).concat(qs.map(function (t) { return { category: CAT_TC, text: t, custom: true, resume: true }; }));
+  r.open = true; resumeClose(); renderBulkTable();
+}
+function resumeClear() {
+  const r = bulk.rows[RS.idx]; if (!r) return;
+  r.resume = ""; r.questions = r.questions.filter(function (q) { return !q.resume; });
+  resumeClose(); renderBulkTable();
 }
 
 /* ---------- candidate: camera positioning check ---------- */
@@ -3022,6 +3124,12 @@ var CamCheck = (function () {
     document.getElementById("rules-view").classList.add("hidden");
     document.getElementById("camcheck-view").classList.remove("hidden");
     document.getElementById("cc-go").disabled = true;
+    document.getElementById("cc-go").textContent = "Start Interview";
+    document.getElementById("cc-id").classList.add("hidden");
+    document.getElementById("cc-oval").style.display = "";
+    document.getElementById("cc-prev-wrap").classList.add("hidden");
+    document.getElementById("cc-snap").classList.remove("hidden");
+    document.getElementById("cc-skip").classList.add("hidden");
     document.getElementById("cc-msg").textContent = "Starting your camera…";
     paint(null);
     stop();
@@ -3062,11 +3170,44 @@ var CamCheck = (function () {
         }
         var res = evalSample(smp); paint(res);
         S.streak = res.ok ? S.streak + 1 : 0;
-        if (S.streak >= 5 && !S.passed) { S.passed = true; document.getElementById("cc-msg").textContent = "✔ All set. You can start your interview."; }
-        document.getElementById("cc-go").disabled = !S.passed;
+        S.faces = faces;
+        if (S.streak >= 5 && !S.passed) { S.passed = true; showIdStep(); }
       }
     } catch (e) { fail("The automatic face check stopped working. You can continue without it."); return; }
     S.timers.push(setTimeout(loop, 400));
+  }
+
+  function showIdStep() {
+    document.getElementById("cc-id").classList.remove("hidden");
+    document.getElementById("cc-oval").style.display = "none";
+    document.getElementById("cc-skip").classList.add("hidden");
+    document.getElementById("cc-msg").textContent = S && S.id ? "Photo taken. You can start your interview." : "✔ Face check done. Now hold your ID card next to your face and take the photo.";
+  }
+  function idErr(m) { var e = document.getElementById("cc-err"); e.textContent = m || ""; e.style.display = m ? "block" : "none"; }
+  function skipCheck() { if (!S) return; S.passed = true; S.manual = true; showIdStep(); }
+  function snap() {
+    var v = document.getElementById("cc-video");
+    if (!S || !S.passed) return;
+    if (!v.videoWidth || !v.videoHeight) { idErr("The camera picture isn't ready yet. Wait a second and try again."); return; }
+    if (S.lm && !S.manual && S.faces !== 1) { idErr("Your face must be visible, and only yours. Hold the card next to your face and try again."); return; }
+    idErr("");
+    var w = v.videoWidth, h = v.videoHeight, k = Math.min(1, 1280 / w), cv = document.createElement("canvas");
+    cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+    cv.getContext("2d").drawImage(v, 0, 0, cv.width, cv.height);
+    S.id = cv.toDataURL("image/jpeg", 0.85);
+    document.getElementById("cc-prev").src = S.id;
+    document.getElementById("cc-prev-wrap").classList.remove("hidden");
+    document.getElementById("cc-snap").classList.add("hidden");
+    document.getElementById("cc-go").disabled = false;
+    document.getElementById("cc-msg").textContent = "Check that your face and the card are both clear in the photo. If not, retake it.";
+  }
+  function retake() {
+    if (!S) return;
+    S.id = null; idErr("");
+    document.getElementById("cc-prev-wrap").classList.add("hidden");
+    document.getElementById("cc-snap").classList.remove("hidden");
+    document.getElementById("cc-go").disabled = true;
+    document.getElementById("cc-msg").textContent = "Hold your ID card next to your face and take the photo again.";
   }
 
   function stop() {
@@ -3077,14 +3218,27 @@ var CamCheck = (function () {
     S = null;
   }
   function go() {
-    stop();
-    document.getElementById("camcheck-view").classList.add("hidden");
-    launchInterview();
+    if (!S || !S.id) return;
+    var btn = document.getElementById("cc-go"), keep = S.id;
+    btn.disabled = true; btn.textContent = "Saving your ID photo...";
+    idErr("");
+    api({ action: "uploadIdPhoto", sessionId: sessionData && sessionData.id, image: keep }).then(function () {
+      btn.textContent = "Start Interview";
+      stop();
+      document.getElementById("camcheck-view").classList.add("hidden");
+      launchInterview();
+    }).catch(function (e) {
+      btn.disabled = false; btn.textContent = "Start Interview";
+      idErr("We could not save your ID photo: " + (e && e.message ? e.message : "network problem") + ". Please check your connection and press Start Interview again.");
+    });
   }
-  return { start: start, go: go, stop: stop, _t: { evalSample: evalSample } };
+  return { start: start, go: go, stop: stop, snap: snap, retake: retake, skip: skipCheck, _t: { evalSample: evalSample } };
 })();
 function startCamCheck() { CamCheck.start(); }
 function camCheckContinue() { CamCheck.go(); }
+function camCheckSnap() { CamCheck.snap(); }
+function camCheckRetake() { CamCheck.retake(); }
+function camCheckSkip() { CamCheck.skip(); }
 
 document.addEventListener("DOMContentLoaded", function () {
   try {
