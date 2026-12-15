@@ -279,6 +279,12 @@
   .rs-drawer { position:fixed; top:0; right:0; bottom:0; width:min(480px,100vw); background:#fff; box-shadow:-8px 0 30px rgba(15,23,42,.25); z-index:1200; display:none; flex-direction:column; }
   .rs-drawer.open { display:flex; }
   .rs-drawer.wide { width:min(760px,100vw); }
+  .rs-drawer .rs-body.doc { padding:0; white-space:normal; }
+  .res-doc { padding:18px 22px; font-size:14px; line-height:1.55; }
+  .res-doc img { max-width:100%; } .res-doc table { border-collapse:collapse; } .res-doc td, .res-doc th { border:1px solid #E2E8F0; padding:4px 6px; }
+  .hist-filters { display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; margin:10px 0 4px; }
+  .hist-filters label { font-size:11px; font-weight:700; color:#64748B; margin:0; display:block; }
+  .hist-filters select, .hist-filters input { width:auto; margin:2px 0 0; padding:6px 8px; font-size:13px; min-height:0; max-width:170px; }
   .rs-drawer.rich .rs-body { white-space:normal; }
   .res-chips { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
   .res-chip { border-radius:10px; padding:8px 12px; background:#F1F5F9; font-size:12px; color:#475569; }
@@ -436,6 +442,21 @@
       <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="loadHistory()">Refresh</button>
       <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="historyCsv()">Download CSV</button>
     </div>
+    <div class="hist-filters" id="hist-filters">
+      <div><label for="hist-role">Role</label><select id="hist-role" onchange="renderHistory()"></select></div>
+      <div><label for="hist-status">Status</label><select id="hist-status" onchange="renderHistory()"></select></div>
+      <div><label for="hist-decision">Decision</label><select id="hist-decision" onchange="renderHistory()"></select></div>
+      <div><label for="hist-risk">Integrity risk</label><select id="hist-risk" onchange="renderHistory()"></select></div>
+      <div><label for="hist-set">Question set</label><select id="hist-set" onchange="renderHistory()"></select></div>
+      <div><label for="hist-by">Sent by</label><select id="hist-by" onchange="renderHistory()"></select></div>
+      <div><label for="hist-from">Sent from</label><input type="date" id="hist-from" onchange="renderHistory()"></div>
+      <div><label for="hist-to">Sent to</label><input type="date" id="hist-to" onchange="renderHistory()"></div>
+      <div><label for="hist-sort">Sort by</label><select id="hist-sort" onchange="renderHistory()">
+        <option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Candidate A&ndash;Z</option><option value="nameZ">Candidate Z&ndash;A</option>
+        <option value="role">Role A&ndash;Z</option><option value="status">Status (completed first)</option><option value="risk">Integrity risk (high first)</option><option value="decision">Decision (move ahead first)</option></select></div>
+      <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="histClear()">Clear filters</button>
+    </div>
+    <div class="hint" id="hist-count" aria-live="polite"></div>
     <h2 style="margin-top:14px;">Invitation history</h2>
     <div class="hint" id="hist-note">Everyone you have sent an interview link to: their ID and password, the exact questions they were given and how it went. Passwords are shown in full, so treat this page like the Sheet itself. The same log is in the &ldquo;Invitation History&rdquo; tab of your Google Sheet.</div>
     <div id="hist-table" style="overflow:auto;margin-top:10px;"></div>
@@ -1030,12 +1051,54 @@ function hideHistory() {
 }
 async function loadHistory() {
   const t = document.getElementById("hist-table"); t.textContent = "Loading...";
-  try { const d = await api({ action: "listHistory", key: recruiterKey() }); HIST = d.rows || []; renderHistory(); }
+  try { const d = await api({ action: "listHistory", key: recruiterKey() }); HIST = d.rows || []; histFillSelects(); renderHistory(); }
   catch (e) { t.textContent = e.message; }
+}
+const HIST_SELECTS = [["hist-role", "Role", function (h) { return h.role; }], ["hist-status", "Status", function (h) { return h.status; }],
+  ["hist-decision", "Decision", function (h) { return h.status === "Completed" ? (h.decision || "Awaiting analysis") : ""; }], ["hist-risk", "Risk", function (h) { return h.risk; }],
+  ["hist-set", "Set", function (h) { return /^Fixed/.test(h.mode) ? "Fixed set" : /^Random/.test(h.mode) ? "Random set" : ""; }], ["hist-by", "Sender", function (h) { return h.sentBy; }]];
+function histFillSelects() {
+  HIST_SELECTS.forEach(function (d) {
+    const el = document.getElementById(d[0]), cur = el.value, vals = [];
+    HIST.forEach(function (h) { const v = d[2](h); if (v && vals.indexOf(v) === -1) vals.push(v); });
+    vals.sort();
+    el.innerHTML = ""; const all = document.createElement("option"); all.value = ""; all.textContent = "All"; el.appendChild(all);
+    vals.forEach(function (v) { const o = document.createElement("option"); o.value = v; o.textContent = v; el.appendChild(o); });
+    el.value = vals.indexOf(cur) !== -1 ? cur : "";
+  });
+}
+function histClear() {
+  ["hist-q", "hist-from", "hist-to"].forEach(function (id) { document.getElementById(id).value = ""; });
+  HIST_SELECTS.forEach(function (d) { document.getElementById(d[0]).value = ""; });
+  document.getElementById("hist-sort").value = "new"; renderHistory();
+}
+function histSorted(rows) {
+  const how = document.getElementById("hist-sort").value;
+  const rank = function (list, v) { const i = list.indexOf(v); return i === -1 ? list.length : i; };
+  const cmp = {
+    new: function (a, b) { return b.h.sentTs - a.h.sentTs; }, old: function (a, b) { return (a.h.sentTs || 9e15) - (b.h.sentTs || 9e15); },
+    name: function (a, b) { return a.h.name.localeCompare(b.h.name); }, nameZ: function (a, b) { return b.h.name.localeCompare(a.h.name); },
+    role: function (a, b) { return a.h.role.localeCompare(b.h.role) || a.h.name.localeCompare(b.h.name); },
+    status: function (a, b) { return rank(["Completed", "Invited"], a.h.status) - rank(["Completed", "Invited"], b.h.status); },
+    risk: function (a, b) { return rank(["High", "Medium", "Low"], a.h.risk) - rank(["High", "Medium", "Low"], b.h.risk); },
+    decision: function (a, b) { const L = ["Move Ahead", "Needs Review", "Awaiting analysis", "Reject"]; return rank(L, a.h.decision || "Awaiting analysis") - rank(L, b.h.decision || "Awaiting analysis"); }
+  }[how] || function () { return 0; };
+  return rows.map(function (h, i) { return { h: h, i: i }; }).sort(function (a, b) { return cmp(a, b) || a.i - b.i; }).map(function (x) { return x.h; });
 }
 function renderHistory() {
   const q = (document.getElementById("hist-q").value || "").trim().toLowerCase();
-  const rows = HIST.filter(function (h) { return !q || [h.name, h.email, h.role, h.sessionId, h.sentBy].join(" ").toLowerCase().indexOf(q) !== -1; });
+  const from = document.getElementById("hist-from").value ? new Date(document.getElementById("hist-from").value + "T00:00:00").getTime() : 0;
+  const to = document.getElementById("hist-to").value ? new Date(document.getElementById("hist-to").value + "T23:59:59").getTime() : 0;
+  const rows0 = HIST.filter(function (h) {
+    if (q && [h.name, h.email, h.role, h.sessionId, h.sentBy].join(" ").toLowerCase().indexOf(q) === -1) return false;
+    for (let i = 0; i < HIST_SELECTS.length; i++) { const v = document.getElementById(HIST_SELECTS[i][0]).value; if (v && HIST_SELECTS[i][2](h) !== v) return false; }
+    if ((from || to) && !h.sentTs) return false;
+    if (from && h.sentTs < from) return false;
+    if (to && h.sentTs > to) return false;
+    return true;
+  });
+  const rows = histSorted(rows0);
+  document.getElementById("hist-count").textContent = HIST.length ? "Showing " + rows.length + " of " + HIST.length + " invitation(s)." + ((from || to) && HIST.some(function (h) { return !h.sentTs; }) ? " Older entries without a date are hidden while a date filter is on." : "") : "";
   const wrap = document.getElementById("hist-table"); wrap.innerHTML = "";
   if (!rows.length) { wrap.textContent = HIST.length ? "No match." : "No invitations logged yet."; return; }
   const tbl = document.createElement("table"); tbl.className = "bulk-tbl";
@@ -2008,7 +2071,7 @@ async function bulkPrepare() {
     if (!fixedQs) { bulkError("There is no fixed question set for " + role.label + " yet. Click \u201cEdit fixed question set\u201d to create it, or switch to random sets."); return; }
   }
   bulk.slug = slug; bulk.created = false; bulk.fixed = !!fixedQs; bulk.fixedQs = fixedQs;
-  bulk.rows = parsed.people.map(function (p) { return { name: p.name, email: p.email, resume: RESUME_MAP[resumeKey(p.email, p.name)] || RESUME_MAP[resumeKey("", p.name)] || "", questions: fixedQs ? fixedCopy(fixedQs) : bulkRoll(), id: "", pass: "", open: false }; });
+  bulk.rows = parsed.people.map(function (p) { return { name: p.name, email: p.email, resume: RESUME_MAP[resumeKey(p.email, p.name)] || RESUME_MAP[resumeKey("", p.name)] || "", resumeFile: RESUME_FILES[resumeKey(p.email, p.name)] || RESUME_FILES[resumeKey("", p.name)] || null, questions: fixedQs ? fixedCopy(fixedQs) : bulkRoll(), id: "", pass: "", open: false }; });
   bulk.skipped = parsed.skipped;
   document.getElementById("bulk-export").classList.add("hidden");
   document.getElementById("bulk-review").classList.remove("hidden");
@@ -2142,6 +2205,7 @@ async function bulkCreate() {
     btn.textContent = "Created ✓";
     document.getElementById("bulk-export").classList.remove("hidden");
     renderBulkTable();
+    uploadResumeFiles();
   } catch (err) {
     btn.disabled = false; btn.textContent = "3. Create IDs & passwords";
     bulkError("Could not create access: " + err.message);
@@ -3067,7 +3131,7 @@ function rollKeep(r) {
 }
 
 /* ---------- recruiter: resumes -> candidates, and personal questions from each resume ---------- */
-var RESUME_MAP = {};
+var RESUME_MAP = {}, RESUME_FILES = {};
 var NAME_STOP = /resume|curriculum|vitae|\bcv\b|profile|summary|contact|e-?mail|phone|mobile|address|objective|experience|education|skills|linkedin|github|www\.|http|declaration|career|page \d/i;
 function resumeKey(email, name) {
   email = (email || "").trim().toLowerCase();
@@ -3112,7 +3176,7 @@ async function resumeImport(inp) {
       const t = await readResumeFile(f), email = guessEmail(t), name = guessName(t, email, f.name);
       if (email && seen[email.toLowerCase()]) { dup++; continue; }
       if (email) seen[email.toLowerCase()] = true; else noEmail++;
-      RESUME_MAP[resumeKey(email, name)] = t;
+      RESUME_MAP[resumeKey(email, name)] = t; RESUME_FILES[resumeKey(email, name)] = f;
       lines.push(csvCell(name) + "," + email);
     } catch (e) { failed.push(f.name); }
   }
@@ -3162,7 +3226,7 @@ function resumeAttach(i) {
     const f = inp.files && inp.files[0]; if (!f) return;
     resumeStatus("Reading " + f.name + "...");
     try {
-      r.resume = await readResumeFile(f);
+      r.resume = await readResumeFile(f); r.resumeFile = f; r.fileSaved = false;
       setResumeQs(r, await resumeAsk(r, 2, function (q) { return q.resume; }));
       r.open = true; renderBulkTable(); resumeStatus("Added 2 resume questions for " + r.name + ".");
     } catch (e) { renderBulkTable(); resumeStatus(e.message); }
@@ -3183,6 +3247,88 @@ async function resumeRegen(r, q, btn) {
 }
 
 
+
+// ---------- original resume preview (PDF as-is, Word converted to readable HTML) ----------
+var rsBlobUrl = "", rsToken = 0;
+function rsCleanup() { if (rsBlobUrl) { try { URL.revokeObjectURL(rsBlobUrl); } catch (e) {} rsBlobUrl = ""; } }
+function b64ToBuf(b64) { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; }
+function fileToBase64(f) {
+  return new Promise(function (res, rej) {
+    const fr = new FileReader();
+    fr.onload = function () { res(String(fr.result).split(",")[1] || ""); };
+    fr.onerror = function () { rej(new Error("Could not read " + f.name)); };
+    fr.readAsDataURL(f);
+  });
+}
+function cleanDocHtml(host, html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("script,style,iframe,object,embed,link,meta,form,base").forEach(function (n) { n.remove(); });
+  doc.querySelectorAll("*").forEach(function (n) {
+    Array.prototype.slice.call(n.attributes).forEach(function (a) {
+      const nm = a.name.toLowerCase(), v = a.value.trim();
+      if (nm.indexOf("on") === 0 || nm === "style") n.removeAttribute(a.name);
+      else if (nm === "href" && !/^(https?:|mailto:)/i.test(v)) n.removeAttribute(a.name);
+      else if (nm === "src" && !/^data:image\//i.test(v)) n.removeAttribute(a.name);
+    });
+    if (n.tagName === "A") { n.target = "_blank"; n.rel = "noopener noreferrer"; }
+  });
+  host.innerHTML = "";
+  while (doc.body.firstChild) host.appendChild(doc.body.firstChild);
+}
+async function renderOriginal(host, o) {
+  const nm = String(o.name || "").toLowerCase();
+  if (/\.pdf$/.test(nm)) {
+    rsBlobUrl = URL.createObjectURL(new Blob([o.buf], { type: "application/pdf" }));
+    const fr = document.createElement("iframe"); fr.src = rsBlobUrl; fr.title = "Resume (original PDF)"; fr.style.cssText = "width:100%;height:100%;min-height:70vh;border:0;";
+    host.appendChild(fr); return;
+  }
+  if (/\.docx$/.test(nm)) {
+    await loadScriptOnce("https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js");
+    const r = await window.mammoth.convertToHtml({ arrayBuffer: o.buf });
+    const d = document.createElement("div"); d.className = "res-doc"; cleanDocHtml(d, r.value); host.appendChild(d); return;
+  }
+  if (/\.(txt|md)$/.test(nm)) { const d = document.createElement("div"); d.className = "res-doc"; d.style.whiteSpace = "pre-wrap"; d.textContent = new TextDecoder().decode(o.buf); host.appendChild(d); return; }
+  throw new Error("this file type can't be previewed");
+}
+// opts: { text, getOriginal: async () => ({name, buf}) | null, replaceIdx }
+async function resumeDrawerView(title, opts) {
+  const dr = document.getElementById("rs-drawer"), body = document.getElementById("rs-d-body"), foot = document.getElementById("rs-d-foot");
+  const my = ++rsToken; rsCleanup();
+  dr.classList.remove("rich"); dr.classList.add("open", "wide"); dr.setAttribute("aria-hidden", "false");
+  document.getElementById("rs-d-title").textContent = title;
+  let mode = opts.getOriginal ? "orig" : "text", orig = null;
+  async function paint() {
+    rsCleanup(); body.innerHTML = ""; body.classList.toggle("doc", mode === "orig");
+    if (mode === "text") body.textContent = opts.text || "";
+    else {
+      body.textContent = "Loading the original resume...";
+      try { if (!orig) orig = await opts.getOriginal(); if (my !== rsToken) return; body.innerHTML = ""; await renderOriginal(body, orig); }
+      catch (e) { if (my !== rsToken) return; mode = "text"; orig = null; body.classList.remove("doc"); body.textContent = "(The original file could not be shown: " + e.message + ")\n\n" + (opts.text || ""); }
+    }
+    body.scrollTop = 0; foot.innerHTML = "";
+    const mk = function (label, fn) { const b = document.createElement("button"); b.className = "secondary"; b.style.cssText = "width:auto;margin:0;"; b.textContent = label; b.onclick = fn; foot.appendChild(b); return b; };
+    if (opts.getOriginal) mk(mode === "orig" ? "Show extracted text" : "Show original", function () { mode = mode === "orig" ? "text" : "orig"; paint(); });
+    if (orig) mk("Download original", function () { downloadBlob(new Blob([orig.buf]), orig.name || "resume"); });
+    if (opts.replaceIdx !== undefined && !bulk.created) mk("Replace resume...", function () { resumeDrawerClose(); resumeAttach(opts.replaceIdx); });
+  }
+  await paint();
+}
+async function uploadResumeFiles() {
+  const rows = bulk.rows.filter(function (r) { return r.resumeFile && !r.fileSaved && r.id; });
+  if (!rows.length) return;
+  const st = document.getElementById("bulk-edit-status"), fails = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]; st.textContent = "Saving original resumes... " + (i + 1) + " of " + rows.length;
+    try {
+      if (r.resumeFile.size > 5 * 1024 * 1024) throw new Error("larger than 5 MB");
+      await api({ action: "uploadResumeFile", key: recruiterKey(), sessionId: r.id, name: r.resumeFile.name, data: await fileToBase64(r.resumeFile) });
+      r.fileSaved = true;
+    } catch (e) { fails.push(r.name + " (" + e.message + ")"); }
+  }
+  st.textContent = fails.length ? "Original resume not saved for: " + fails.join("; ") + ". Their extracted text is saved. " : "Original resume files saved (" + rows.length + ").";
+  if (fails.length) { const b = document.createElement("button"); b.className = "small"; b.textContent = "Retry"; b.onclick = uploadResumeFiles; st.appendChild(b); }
+}
+
 // ---------- after the IDs exist: save changed questions, and view the resume in a side panel ----------
 async function saveRowQuestions(i, btn) {
   const r = bulk.rows[i]; if (!r || !r.id) return;
@@ -3196,7 +3342,7 @@ async function saveRowQuestions(i, btn) {
   } catch (e) { btn.disabled = false; btn.textContent = "Save questions"; st.textContent = "Could not save " + r.name + "'s questions: " + e.message; }
 }
 function resumeDrawerShow(title, text, i) {
-  const dr = document.getElementById("rs-drawer"); dr.classList.remove("wide", "rich");
+  const dr = document.getElementById("rs-drawer"); dr.classList.remove("wide", "rich"); document.getElementById("rs-d-body").classList.remove("doc"); rsCleanup();
   document.getElementById("rs-d-title").textContent = title;
   document.getElementById("rs-d-body").textContent = text;
   const foot = document.getElementById("rs-d-foot"); foot.innerHTML = "";
@@ -3250,6 +3396,7 @@ async function historyResults(sessionId, name) {
   document.getElementById("rs-d-title").textContent = "Results: " + name;
   const body = document.getElementById("rs-d-body"); body.textContent = "Loading...";
   document.getElementById("rs-d-foot").innerHTML = "";
+  body.classList.remove("doc"); rsCleanup(); rsToken++;
   dr.classList.add("open", "wide", "rich"); dr.setAttribute("aria-hidden", "false");
   try {
     const d = await api({ action: "getInterviewResult", key: recruiterKey(), sessionId: sessionId });
@@ -3257,10 +3404,18 @@ async function historyResults(sessionId, name) {
     body.innerHTML = ""; body.appendChild(resultNode(d, hRow)); body.scrollTop = 0;
   } catch (e) { body.textContent = e.message; }
 }
-function resumeDrawerOpen(i) { const r = bulk.rows[i]; if (r && r.resume) resumeDrawerShow("Resume: " + r.name, r.resume, i); }
-function resumeDrawerClose() { const d = document.getElementById("rs-drawer"); d.classList.remove("open"); d.setAttribute("aria-hidden", "true"); }
+function resumeDrawerOpen(i) {
+  const r = bulk.rows[i]; if (!r || !r.resume) return;
+  resumeDrawerView("Resume: " + r.name, { text: r.resume, replaceIdx: i,
+    getOriginal: r.resumeFile ? async function () { return { name: r.resumeFile.name, buf: await r.resumeFile.arrayBuffer() }; } : null });
+}
+function resumeDrawerClose() { const d = document.getElementById("rs-drawer"); rsToken++; rsCleanup(); d.classList.remove("open"); d.setAttribute("aria-hidden", "true"); }
 async function historyResume(sessionId, name) {
-  try { const d = await api({ action: "getSessionResume", key: recruiterKey(), sessionId: sessionId }); resumeDrawerShow("Resume: " + (d.name || name), d.resume); }
+  try {
+    const d = await api({ action: "getSessionResume", key: recruiterKey(), sessionId: sessionId });
+    resumeDrawerView("Resume: " + (d.name || name), { text: d.resume,
+      getOriginal: d.hasFile ? async function () { const f = await api({ action: "getResumeFile", key: recruiterKey(), sessionId: sessionId }); return { name: f.name, buf: b64ToBuf(f.data) }; } : null });
+  }
   catch (e) { alert(e.message); }
 }
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") resumeDrawerClose(); });
