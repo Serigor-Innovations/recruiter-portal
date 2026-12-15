@@ -276,6 +276,21 @@
   .cc-id h3 { margin:0 0 6px; font-size:16px; }
   .cc-id p { font-size:13px; margin:0 0 10px; }
   .cc-id img { width:100%; max-width:420px; display:block; margin:10px auto; border-radius:10px; border:2px solid #22C55E; }
+  .rs-drawer { position:fixed; top:0; right:0; bottom:0; width:min(480px,100vw); background:#fff; box-shadow:-8px 0 30px rgba(15,23,42,.25); z-index:1200; display:none; flex-direction:column; }
+  .rs-drawer.open { display:flex; }
+  .rs-drawer.wide { width:min(760px,100vw); }
+  .rs-drawer.rich .rs-body { white-space:normal; }
+  .res-chips { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .res-chip { border-radius:10px; padding:8px 12px; background:#F1F5F9; font-size:12px; color:#475569; }
+  .res-chip b { display:block; font-size:18px; color:#0F172A; }
+  .res-chip.good b { color:#15803D; } .res-chip.bad b { color:#B91C1C; } .res-chip.mid b { color:#B45309; }
+  .res-h { font-size:12px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:.04em; margin:14px 0 4px; }
+  .res-t { white-space:pre-wrap; font-size:13px; line-height:1.55; }
+  .res-links a, .res-links button { margin-right:10px; }
+  .rs-drawer .rs-head { display:flex; align-items:center; gap:8px; padding:14px 16px; border-bottom:1px solid #E2E8F0; }
+  .rs-drawer .rs-head h3 { margin:0; font-size:16px; flex:1; }
+  .rs-drawer .rs-body { padding:14px 16px; overflow:auto; white-space:pre-wrap; font-size:13px; line-height:1.55; flex:1; }
+  .rs-drawer .rs-foot { padding:10px 16px; border-top:1px solid #E2E8F0; display:flex; gap:8px; flex-wrap:wrap; }
   .rs-q { margin:8px 0; } .rs-q textarea { height:70px; } .rs-why { font-size:12px; color:#64748B; margin-top:2px; }
   .qb-drop { min-height:120px; border:2px dashed #CBD5E1; border-radius:10px; padding:8px; margin-top:8px; }
   .qb-drop.over { border-color:#2563EB; background:#EFF6FF; }
@@ -390,6 +405,12 @@
     <input type="text" id="admin-id" autocomplete="username" autocapitalize="none" spellcheck="false">
     <label for="admin-pass">Password</label>
     <input type="password" id="admin-pass" autocomplete="current-password">
+    <label for="admin-cap">Security check</label>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <canvas id="admin-cap-img" width="170" height="52" role="img" aria-label="Maths question" style="border:1px solid #CBD5E1;border-radius:8px;background:#fff;max-width:100%;"></canvas>
+      <button type="button" class="secondary" onclick="captchaLoad()" title="Show a new question" aria-label="New question" style="width:auto;margin:0;padding:6px 12px;min-height:0;">&#8635;</button>
+    </div>
+    <input type="text" id="admin-cap" inputmode="numeric" autocomplete="off" placeholder="Type the answer to the sum above" style="margin-top:8px;">
     <div id="admin-err" class="error-box" role="alert"></div>
     <button id="admin-btn" onclick="adminSignIn()">Sign in</button>
   </div>
@@ -408,10 +429,23 @@
     <button id="cp-cancel" class="secondary" onclick="showRecruiter()">Cancel</button>
   </div>
 
+  <div id="history-view" class="hidden">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="hideHistory()">&larr; Back</button>
+      <input type="text" id="hist-q" placeholder="Search name, email, role, ID..." oninput="renderHistory()" style="flex:1;min-width:180px;margin:0;">
+      <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="loadHistory()">Refresh</button>
+      <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="historyCsv()">Download CSV</button>
+    </div>
+    <h2 style="margin-top:14px;">Invitation history</h2>
+    <div class="hint" id="hist-note">Everyone you have sent an interview link to: their ID and password, the exact questions they were given and how it went. Passwords are shown in full, so treat this page like the Sheet itself. The same log is in the &ldquo;Invitation History&rdquo; tab of your Google Sheet.</div>
+    <div id="hist-table" style="overflow:auto;margin-top:10px;"></div>
+  </div>
+
   <!-- ===================== RECRUITER VIEW (no ?role= in the link) ===================== -->
   <div id="recruiter-view" class="hidden">
     <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
       <span id="admin-who" style="font-size:12px;color:#64748B;margin-right:auto;"></span>
+      <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="showHistory()" title="Everyone you have sent a link to">History</button>
       <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="showChangePassword(false)">Change password</button>
       <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="adminSignOut()" title="Sign out of the recruiter area">Sign out</button>
     </div>
@@ -444,7 +478,7 @@
     <input type="text" id="rec-name" placeholder="e.g. Anita Verma, Talent Acquisition">
 
     <details id="ctx-details" style="margin-top:20px;" open>
-      <summary style="cursor:pointer; font-weight:600; font-size:14px; color:var(--portal-primary);">Optional: add Job Description &amp; Candidate Resume (for AI-personalised questions)</summary>
+      <summary style="cursor:pointer; font-weight:600; font-size:14px; color:var(--portal-primary);">Optional: add Job Description</summary>
       <label>Job Description <span id="jd-role-name" style="font-weight:500;color:#64748B;"></span></label>
       <div id="jd-state" class="jd-state"></div>
       <div class="jd-tools" style="margin-top:8px;">
@@ -454,7 +488,7 @@
       <div class="hint">Set the link once per role. It goes into every email as a clickable &ldquo;read the full job description&rdquo; link. In Drive, make sure the file&rsquo;s sharing is &ldquo;Anyone with the link can view&rdquo;.</div>
       <div class="file-status" id="jd-status"></div>
       <details id="jd-edit" style="margin-top:8px;">
-        <summary style="cursor:pointer;font-size:13px;font-weight:600;color:#2563EB;">Optional: JD text (used for AI-suggested questions and the interviewer&rsquo;s background)</summary>
+        <summary style="cursor:pointer;font-size:13px;font-weight:600;color:#2563EB;">Optional: JD text (used for the interviewer&rsquo;s background)</summary>
         <div class="file-drop-zone" id="jd-drop" style="margin-top:8px;">
           <span id="jd-drop-label">Upload a JD file to read its text</span> &mdash; drag it here or <label for="jd-file">choose a file</label>
           <input type="file" id="jd-file" accept=".docx,.pdf,.txt,.md">
@@ -462,9 +496,6 @@
         <textarea id="jd-text" placeholder="Paste or upload the JD text here (optional)" style="height:200px;margin-top:8px;"></textarea>
         <div class="jd-tools"><button class="secondary" onclick="saveTypedJD()">Save JD text for this role</button><button class="secondary" id="jd-del-btn" onclick="deleteSavedJD()" style="display:none;">Remove saved JD (text and link)</button></div>
       </details>
-      <label>Candidate Resume</label>
-      <textarea id="resume-text" placeholder="Paste the candidate's resume text..."></textarea>
-      <div class="hint">Used only to suggest extra questions; you review and choose which to keep. The text is sent to Google's Gemini through your own Apps Script and saved with the candidate's session row.</div>
     </details>
 
     <div id="key-wrap" class="hidden">
@@ -498,6 +529,11 @@
         Upload a CSV (columns <b>Name, Email</b>) &mdash; drag it here or <label for="bulk-file">choose a file</label>
         <input type="file" id="bulk-file" accept=".csv,text/csv,.txt">
       </div>
+      <div class="file-drop-zone" id="resume-drop" style="margin-top:8px;">
+        Or import resumes (PDF, Word or .txt, many at once): names and emails are read from each resume &mdash; <label for="resume-files">choose resumes</label>
+        <input type="file" id="resume-files" accept=".pdf,.docx,.txt,.md" multiple onchange="resumeImport(this)">
+      </div>
+      <div class="hint" id="resume-import-status"></div>
       <textarea id="bulk-text" placeholder="Paste one candidate per line (a single candidate is fine):&#10;Priya Sharma, priya@email.com&#10;Rahul Verma, rahul@email.com" style="height:120px; margin-top:8px;"></textarea>
       <div class="jd-tools"><button onclick="bulkPrepare()">Prepare question sets</button><button class="secondary" onclick="downloadCandidateTemplate()">Download CSV template</button></div>
       <div id="bulk-error" class="error-box"></div>
@@ -507,7 +543,14 @@
         <h2 style="font-size:16px; margin-top:16px;">2. Review</h2>
         <div class="hint" id="bulk-summary" style="margin-bottom:8px;"></div>
         <div class="hint hidden" id="bulk-fixed-note" style="margin:8px 0;"><b>Fixed question set:</b> every candidate in this batch gets the same questions in the same order. To change them, use &ldquo;Edit fixed question set&rdquo; above and prepare the batch again.</div>
+        <div class="hint" id="bulk-edit-status" aria-live="polite" style="margin:4px 0;"></div>
         <div id="bulk-table"></div>
+        <div class="qb-custom" id="bulk-resume-box">
+          <div style="font-size:12px;font-weight:700;color:#92400E;">Resume questions</div>
+          <div class="hint" style="margin:4px 0 8px;">Tick the candidates you want, then click the button: each ticked candidate with a resume gets 2 extra questions that test basics from their resume and any claim that looks exaggerated. Candidates you don&rsquo;t tick are not touched. Use &ldquo;+ Resume&rdquo; on a row to attach a resume to one candidate. The resume text is sent to the AI provider (Gemini or OpenAI) and saved with the candidate&rsquo;s session.</div>
+          <div class="row"><button id="bulk-resume-btn" onclick="bulkResumeQuestions()">Get resume questions for ticked candidates</button></div>
+          <div class="hint" id="bulk-resume-status" aria-live="polite" style="margin-top:6px;"></div>
+        </div>
         <div class="qb-custom" id="bulk-add-box">
           <div style="font-size:12px;font-weight:700;color:#1D4ED8;">Add more questions</div>
           <div class="hint" style="margin:4px 0 8px;">Pick extra questions from the library or write your own (you can also save your own to the bank). Tick candidates in the first column to target only them, or use the Add button on a candidate&rsquo;s row.</div>
@@ -531,7 +574,7 @@
           <button class="secondary" onclick="downloadMergeCsv()">Download mail-merge CSV</button>
         </div>
         <div class="hint" style="margin-top:8px;">
-          <b>Easiest:</b> unzip the folder, select all the .eml files and press Enter. Outlook opens one ready draft per candidate (To, subject and body filled, with clickable links). Review and press Send on each.<br>
+          <b>One candidate at a time:</b> click <b>Open in Outlook</b> on their row in the table above. A ready draft opens in Outlook (To, subject and formatted body filled in) and you press Send. If the file only downloads, click the small arrow next to it in the browser&rsquo;s download bar and choose &ldquo;Always open files of this type&rdquo;; after that one click opens Outlook.<br><b>Everyone at once:</b> unzip the folder, select all the .eml files and press Enter. Outlook opens one ready draft per candidate (To, subject and body filled, with clickable links). Review and press Send on each.<br>
           <b>Alternative:</b> use the CSV with Word &rarr; Mailings &rarr; E-mail Messages, or use the Copy buttons in the table.
         </div>
       </div>
@@ -659,7 +702,7 @@
               <path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.24.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>
             </svg>
           </div>
-          <div class="ai-panel-text">Your AI interviewer is in the call window at the bottom-right of your screen. Click start a call button (below need help text) to start, then speak naturally.</div>
+          <div class="ai-panel-text">Your AI interviewer is in the call window at the bottom-right of your screen. Click its call button to start, then speak naturally.</div>
         </div>
       </div>
     </div>
@@ -709,12 +752,6 @@
         <h4>Selected for this interview (<span id="qb-count">0</span>)</h4>
         <div class="hint">Edit any question&rsquo;s wording directly, cut with &#10005;, reorder with the arrows, or drag more in from the bank.</div>
         <div class="qb-drop" id="qb-drop"></div>
-        <div class="qb-ai">
-          <div style="font-size:12px;font-weight:700;color:#6D28D9;">&#10024; Personalise with AI (from resume &amp; JD)</div>
-          <div class="hint" id="qb-ai-hint" style="margin:4px 0 8px;"></div>
-          <button id="qb-ai-btn" onclick="suggestWithAI()">Suggest personalised questions</button>
-          <div id="qb-ai-list" style="margin-top:8px;"></div>
-        </div>
         <div class="qb-custom">
           <div style="font-size:12px;font-weight:700;color:#1D4ED8;">Write your own question</div>
           <textarea id="qb-custom-text" placeholder="Type a new question for this candidate..."></textarea>
@@ -735,26 +772,11 @@
   </div>
 </div>
 
-<div class="qb-overlay" id="rs-overlay" role="dialog" aria-modal="true" aria-labelledby="rs-heading">
-  <div class="qb-modal" style="max-width:720px; height:auto; max-height:94vh;">
-    <div class="qb-head"><h3 id="rs-heading">Resume</h3><button class="secondary" onclick="resumeClose()">Close</button></div>
-    <div style="padding:6px 22px 18px; overflow:auto;">
-      <label>Candidate resume</label>
-      <div class="file-drop-zone">Upload a PDF, Word (.docx) or .txt file &mdash; <label for="rs-file">choose a file</label>
-        <input type="file" id="rs-file" accept=".pdf,.docx,.txt,.md" onchange="resumeFile(this)"></div>
-      <textarea id="rs-text" style="height:170px; margin-top:8px;" placeholder="...or paste the resume text here"></textarea>
-      <div class="hint">The resume text is sent to Google Gemini to write the questions and is saved in your Sessions sheet (column &ldquo;Resume Profile&rdquo;). It is personal data, so use it only for this hiring process.</div>
-      <div id="rs-err" class="error-box"></div>
-      <button id="rs-gen" onclick="resumeGenerate()">Generate 2 questions from this resume</button>
-      <div id="rs-out" class="hidden">
-        <label>Suggested questions (edit if you like)</label>
-        <div id="rs-list"></div>
-        <button id="rs-apply" onclick="resumeApply()">Add these 2 questions to this candidate</button>
-      </div>
-      <button id="rs-clear" class="secondary hidden" onclick="resumeClear()" style="margin-top:8px;">Remove resume and its questions</button>
-    </div>
-  </div>
-</div>
+<aside class="rs-drawer" id="rs-drawer" aria-label="Candidate resume" aria-hidden="true">
+  <div class="rs-head"><h3 id="rs-d-title">Resume</h3><button class="secondary" style="width:auto;margin:0;padding:6px 12px;min-height:0;" onclick="resumeDrawerClose()" aria-label="Close resume panel">Close &#10005;</button></div>
+  <div class="rs-body" id="rs-d-body"></div>
+  <div class="rs-foot" id="rs-d-foot"></div>
+</aside>
 <div class="qb-overlay" id="role-overlay" role="dialog" aria-modal="true" aria-labelledby="nr-heading">
   <div class="qb-modal" style="max-width:720px; height:auto; max-height:94vh;">
     <div class="qb-head"><h3 id="nr-heading">Add a job role</h3><button class="secondary" onclick="closeRoleModal()">Close</button></div>
@@ -960,10 +982,12 @@ function showAdminLogin(msg) {
   try { sessionStorage.removeItem("qbAdminToken"); } catch (e) {}
   recruiterReady = false;
   document.getElementById("recruiter-view").classList.add("hidden");
+  document.getElementById("history-view").classList.add("hidden");
   document.getElementById("admin-change-view").classList.add("hidden");
   document.getElementById("admin-login-view").classList.remove("hidden");
   const err = document.getElementById("admin-err"); err.textContent = msg || ""; err.style.display = msg ? "block" : "none";
   document.getElementById("admin-pass").value = "";
+  captchaLoad();
 }
 function setWho(name) { const w = document.getElementById("admin-who"); if (w) w.textContent = name ? "Signed in as " + name : ""; }
 function showChangePassword(forced) {
@@ -992,6 +1016,58 @@ async function adminChangePw() {
   } catch (e) { fail(e.message); }
   finally { btn.disabled = false; btn.textContent = "Save new password"; }
 }
+
+// ---------- invitation history ----------
+var HIST = [];
+function showHistory() {
+  document.getElementById("recruiter-view").classList.add("hidden");
+  document.getElementById("history-view").classList.remove("hidden");
+  loadHistory();
+}
+function hideHistory() {
+  document.getElementById("history-view").classList.add("hidden");
+  document.getElementById("recruiter-view").classList.remove("hidden");
+}
+async function loadHistory() {
+  const t = document.getElementById("hist-table"); t.textContent = "Loading...";
+  try { const d = await api({ action: "listHistory", key: recruiterKey() }); HIST = d.rows || []; renderHistory(); }
+  catch (e) { t.textContent = e.message; }
+}
+function renderHistory() {
+  const q = (document.getElementById("hist-q").value || "").trim().toLowerCase();
+  const rows = HIST.filter(function (h) { return !q || [h.name, h.email, h.role, h.sessionId, h.sentBy].join(" ").toLowerCase().indexOf(q) !== -1; });
+  const wrap = document.getElementById("hist-table"); wrap.innerHTML = "";
+  if (!rows.length) { wrap.textContent = HIST.length ? "No match." : "No invitations logged yet."; return; }
+  const tbl = document.createElement("table"); tbl.className = "bulk-tbl";
+  tbl.innerHTML = "<thead><tr><th>Sent</th><th>Candidate</th><th>Role</th><th>ID</th><th>Password</th><th>Status</th><th>Set</th><th>Sent by</th><th>Files</th><th>Risk</th><th>Questions</th></tr></thead>";
+  const tb = document.createElement("tbody");
+  rows.forEach(function (h) {
+    const tr = document.createElement("tr");
+    function cell(txt, cls) { const td = document.createElement("td"); td.textContent = txt; if (cls) td.className = cls; if (cls === "mono" || cls === "nw") td.style.whiteSpace = "nowrap"; tr.appendChild(td); return td; }
+    cell(h.sentOn, "nw"); const c2 = cell(h.name); c2.appendChild(document.createElement("br")); const sm = document.createElement("small"); sm.textContent = h.email; c2.appendChild(sm);
+    cell(h.role); cell(h.sessionId, "mono"); cell(h.password, "mono"); cell(h.status, "nw");
+    cell(h.mode + (h.resumeQs && h.resumeQs !== "No" ? " + " + h.resumeQs : "")); cell(h.sentBy);
+    const f = document.createElement("td");
+    [["Video", h.video], ["ID photo", h.idPhoto]].forEach(function (x) {
+      if (x[1] && /^https:\/\//i.test(x[1])) { const a = document.createElement("a"); a.href = x[1]; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = x[0]; f.appendChild(a); f.appendChild(document.createTextNode(" ")); }
+    });
+    if (h.status === "Completed") { const ra = document.createElement("a"); ra.href = "#"; ra.textContent = "Results"; ra.style.fontWeight = "700"; ra.onclick = function (ev) { ev.preventDefault(); historyResults(h.sessionId, h.name); }; f.insertBefore(ra, f.firstChild); f.insertBefore(document.createTextNode(" "), ra.nextSibling); }
+    if (h.hasResume) { const rb = document.createElement("a"); rb.href = "#"; rb.textContent = "Resume"; rb.onclick = function (ev) { ev.preventDefault(); historyResume(h.sessionId, h.name); }; f.appendChild(rb); }
+    tr.appendChild(f); cell(h.risk || "");
+    const qd = document.createElement("td"), det = document.createElement("details"), sum = document.createElement("summary");
+    sum.textContent = "View"; sum.style.cursor = "pointer"; det.appendChild(sum);
+    const pre = document.createElement("div"); pre.style.cssText = "white-space:pre-wrap;font-size:12px;min-width:260px;max-width:420px;margin-top:4px;"; pre.textContent = h.questions || "";
+    det.appendChild(pre); qd.appendChild(det); tr.appendChild(qd);
+    tb.appendChild(tr);
+  });
+  tbl.appendChild(tb); wrap.appendChild(tbl);
+}
+function historyCsv() {
+  const head = ["Sent On", "Session ID", "Candidate", "Email", "Role", "Password", "Hiring Manager Email", "Sent By", "Question Set", "Resume Questions", "Status", "Video Link", "ID Photo", "Integrity Risk", "Interview Link", "Questions Given"];
+  const lines = [head.join(",")];
+  HIST.forEach(function (h) { lines.push([h.sentOn, h.sessionId, h.name, h.email, h.role, h.password, h.hmEmail, h.sentBy, h.mode, h.resumeQs, h.status, h.video, h.idPhoto, h.risk, h.link, h.questions].map(csvCell).join(",")); });
+  downloadBlob(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }), "invitation-history.csv");
+}
 function showRecruiter() {
   document.getElementById("admin-login-view").classList.add("hidden");
   document.getElementById("admin-change-view").classList.add("hidden");
@@ -1013,17 +1089,44 @@ async function adminSignIn() {
   const id = document.getElementById("admin-id").value.trim(), pw = document.getElementById("admin-pass").value;
   const err = document.getElementById("admin-err"), btn = document.getElementById("admin-btn");
   err.style.display = "none";
+  const capAns = document.getElementById("admin-cap").value.trim();
   if (!id || !pw) { err.textContent = "Enter your Admin ID and password."; err.style.display = "block"; return; }
+  if (!capAns || !capId) { err.textContent = "Answer the security check (the sum in the picture)."; err.style.display = "block"; return; }
   btn.disabled = true; btn.textContent = "Signing in...";
   try {
-    const res = await api({ action: "adminLogin", id: id, password: pw });
+    const res = await api({ action: "adminLogin", id: id, password: pw, captchaId: capId, captchaAnswer: capAns });
     adminToken = res.token;
     try { sessionStorage.setItem("qbAdminToken", res.token); } catch (e) {}
     document.getElementById("admin-pass").value = "";
     setWho(res.name);
     if (res.mustChange) showChangePassword(true); else showRecruiter();
-  } catch (e) { err.textContent = e.message; err.style.display = "block"; }
+  } catch (e) { err.textContent = e.message; err.style.display = "block"; captchaLoad(true); }
   finally { btn.disabled = false; btn.textContent = "Sign in"; }
+}
+var capId = "";
+async function captchaLoad(keepMsg) {
+  capId = "";
+  const cv = document.getElementById("admin-cap-img"), inp = document.getElementById("admin-cap");
+  if (inp) inp.value = "";
+  try {
+    const d = await api({ action: "adminCaptcha" });
+    capId = d.id; drawCaptcha(cv, d.q); cv.setAttribute("aria-label", "Maths question: " + d.q);
+  } catch (e) {
+    const err = document.getElementById("admin-err");
+    if (!keepMsg) { err.textContent = "Could not load the security check: " + e.message; err.style.display = "block"; }
+  }
+}
+function drawCaptcha(cv, text) {
+  const c = cv.getContext && cv.getContext("2d"); if (!c) return;
+  const W = cv.width, H = cv.height;
+  c.fillStyle = "#F8FAFC"; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 7; i++) { c.strokeStyle = "rgba(" + (80 + Math.random() * 120 | 0) + "," + (80 + Math.random() * 120 | 0) + ",200,0.55)"; c.lineWidth = 1 + Math.random() * 1.5; c.beginPath(); c.moveTo(Math.random() * W, Math.random() * H); c.bezierCurveTo(Math.random() * W, Math.random() * H, Math.random() * W, Math.random() * H, Math.random() * W, Math.random() * H); c.stroke(); }
+  const ch = String(text).split(""), step = (W - 24) / ch.length;
+  ch.forEach(function (t, i) {
+    c.save(); c.translate(12 + step * i + step / 2, H / 2 + (Math.random() * 10 - 5)); c.rotate((Math.random() - 0.5) * 0.5);
+    c.font = "bold " + (24 + (Math.random() * 6 | 0)) + "px Arial, sans-serif"; c.fillStyle = "#1E293B"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(t, 0, 0); c.restore();
+  });
+  for (let i = 0; i < 40; i++) { c.fillStyle = "rgba(30,41,59,0.35)"; c.fillRect(Math.random() * W, Math.random() * H, 1.5, 1.5); }
 }
 async function adminSignOut() {
   const t = adminToken;
@@ -1149,14 +1252,7 @@ async function openBank() {
       return;
     }
     qbPending = { slug: slug, name: name, candEmail: candEmail, recEmail: recEmail,
-                  jd: (document.getElementById("jd-text").value || "").trim(),
-                  resume: (document.getElementById("resume-text").value || "").trim() };
-    const hasCtx = !!(qbPending.jd || qbPending.resume);
-    document.getElementById("qb-ai-btn").disabled = !hasCtx;
-    document.getElementById("qb-ai-hint").textContent = hasCtx
-      ? "Generates 3 Cultural Fit + 3 Technical questions tailored to this candidate. You choose which to add."
-      : "Close this window and paste a resume and/or JD in the optional section to enable this.";
-    document.getElementById("qb-ai-list").innerHTML = "";
+                  jd: (document.getElementById("jd-text").value || "").trim(), resume: "" };
     qbSelected = [];
     document.getElementById("qb-title").textContent = "Question Bank — " + role.label;
     document.getElementById("qb-search").value = "";
@@ -1374,60 +1470,6 @@ function moveQuestion(id, delta) {
 
 let qbCustomCount = 0;
 
-function addAiQuestion(cat, text, rowEl) {
-  const id = "c" + (++qbCustomCount);
-  qbBank.push({ id: id, category: cat, question: "", text: text, save: false, custom: true });
-  qbSelected.push(id);
-  if (rowEl) rowEl.remove();
-  renderSelected();
-}
-
-async function suggestWithAI() {
-  if (!qbPending) return;
-  const btn = document.getElementById("qb-ai-btn");
-  const list = document.getElementById("qb-ai-list");
-  btn.disabled = true; btn.textContent = "Thinking...";
-  list.innerHTML = "";
-  try {
-    const existing = qbSelected.map(function (id) { return qbById(id).text; });
-    const data = await api({
-      action: "generateQBQuestions", key: recruiterKey(),
-      roleLabel: ROLES[qbPending.slug].label, jd: qbPending.jd, resume: qbPending.resume, existing: existing
-    });
-    const items = [];
-    (data.cultural || []).forEach(function (t) { items.push([CAT_CF, t]); });
-    (data.technical || []).forEach(function (t) { items.push([CAT_TC, t]); });
-    items.forEach(function (it) {
-      const row = document.createElement("div");
-      row.className = "qb-card";
-      const badge = document.createElement("span");
-      badge.className = "qb-badge " + (it[0] === CAT_CF ? "cf" : "tc");
-      badge.textContent = it[0] === CAT_CF ? "CULTURE" : "TECH";
-      const txt = document.createElement("span");
-      txt.className = "qtext"; txt.textContent = it[1];
-      const add = document.createElement("button");
-      add.className = "small"; add.textContent = "Add";
-      row._it = it;
-      add.onclick = function () { addAiQuestion(it[0], it[1], row); };
-      row.appendChild(badge); row.appendChild(txt); row.appendChild(add);
-      list.appendChild(row);
-    });
-    if (items.length > 1) {
-      const all = document.createElement("button");
-      all.className = "small"; all.textContent = "Add all";
-      all.onclick = function () {
-        Array.prototype.slice.call(list.querySelectorAll(".qb-card")).forEach(function (r) { addAiQuestion(r._it[0], r._it[1], r); });
-        all.remove();
-      };
-      list.appendChild(all);
-    }
-  } catch (err) {
-    list.textContent = "AI suggestions unavailable: " + err.message;
-    list.style.fontSize = "12px"; list.style.color = "#B91C1C";
-  } finally {
-    btn.disabled = false; btn.textContent = "Suggest personalised questions";
-  }
-}
 function addCustomQuestion() {
   const ta = document.getElementById("qb-custom-text");
   const txt = ta.value.trim();
@@ -1811,29 +1853,31 @@ function buildEmailParts(a, jd, sig) {
     "YOUR INTERVIEW DETAILS",
     "Interview link: " + a.link,
     "Access password: " + a.pass + " (unique to you and valid for one attempt)", "",
+    "Please complete this test within next 48 hrs.", "",
     "BEFORE YOU START"];
   EMAIL_BEFORE.forEach(function (x) { t.push("- " + x); });
-  t.push("", "PLEASE REPLY TO THIS EMAIL WITH ANSWERS TO THE FOLLOWING");
+  t.push("", "AFTER COMPLETION OF YOUR AI INTERVIEW, PLEASE REPLY TO THIS EMAIL WITH ANSWERS TO THE FOLLOWING");
   EMAIL_REPLY_QUESTIONS.forEach(function (x, i) { t.push((i + 1) + ". " + x); });
   t.push("", "JOB DESCRIPTION");
   if (jd.url) { t.push("Read the full job description here: " + jd.url); }
   else if (jd.text) { t.push(jd.text); }
   else { t.push("(The job description will be shared with you separately.)"); }
-  t.push("", "Regards,", sig, co);
+  t.push("", "", "Warm Regards", sig);
 
-  const H = function (x) { return '<p style="margin:18px 0 6px;font-weight:bold;">' + escHtml(x) + '</p>'; };
+  const H = function (x) { return '<p style="margin:18px 0 6px;font-weight:bold;">' + escHtml(x.toUpperCase()) + '</p>'; };
   let h = '<div style="font-family:Calibri,Arial,sans-serif;font-size:14px;line-height:1.5;color:#1f2937;">';
   h += '<p>Hi ' + escHtml(a.name) + ',</p><p>' + escHtml(intro) + '</p>';
   h += H("Your interview details");
   h += '<p style="margin:4px 0;">Interview link: <a href="' + escHtml(a.link) + '">' + escHtml(a.link) + '</a></p>';
   h += '<p style="margin:4px 0;">Access password: <b style="font-family:Consolas,monospace;">' + escHtml(a.pass) + '</b> (unique to you and valid for one attempt)</p>';
+  h += '<p style="margin:12px 0 4px;">Please complete this test within next 48 hrs.</p>';
   h += H("Before you start") + '<ul style="margin:4px 0;">' + EMAIL_BEFORE.map(function (x) { return "<li>" + escHtml(x) + "</li>"; }).join("") + "</ul>";
-  h += H("Please reply to this email with answers to the following") + '<ol style="margin:4px 0;">' + EMAIL_REPLY_QUESTIONS.map(function (x) { return "<li>" + escHtml(x) + "</li>"; }).join("") + "</ol>";
+  h += H("After completion of your AI interview, please reply to this email with answers to the following") + '<ol style="margin:4px 0;">' + EMAIL_REPLY_QUESTIONS.map(function (x) { return "<li>" + escHtml(x) + "</li>"; }).join("") + "</ol>";
   h += H("Job description");
-  if (jd.url) h += '<p style="margin:4px 0;"><a href="' + escHtml(jd.url) + '">Click here to read the full job description</a></p>';
+  if (jd.url) h += '<p style="margin:4px 0;">Read the full job description here: <a href="' + escHtml(jd.url) + '">' + escHtml(jd.url) + '</a></p>';
   else if (jd.text) h += '<p style="margin:4px 0;white-space:pre-wrap;">' + escHtml(jd.text) + '</p>';
   else h += "<p>(The job description will be shared with you separately.)</p>";
-  h += '<p style="margin-top:18px;">Regards,<br>' + escHtml(sig) + "<br>" + escHtml(co) + "</p></div>";
+  h += '<p style="margin-top:18px;">Warm Regards<br>' + escHtml(sig) + "</p></div>";
   return { subject: subject, text: t.join("\n"), html: h };
 }
 
@@ -1964,7 +2008,7 @@ async function bulkPrepare() {
     if (!fixedQs) { bulkError("There is no fixed question set for " + role.label + " yet. Click \u201cEdit fixed question set\u201d to create it, or switch to random sets."); return; }
   }
   bulk.slug = slug; bulk.created = false; bulk.fixed = !!fixedQs; bulk.fixedQs = fixedQs;
-  bulk.rows = parsed.people.map(function (p) { return { name: p.name, email: p.email, questions: fixedQs ? fixedCopy(fixedQs) : bulkRoll(), id: "", pass: "", open: false }; });
+  bulk.rows = parsed.people.map(function (p) { return { name: p.name, email: p.email, resume: RESUME_MAP[resumeKey(p.email, p.name)] || RESUME_MAP[resumeKey("", p.name)] || "", questions: fixedQs ? fixedCopy(fixedQs) : bulkRoll(), id: "", pass: "", open: false }; });
   bulk.skipped = parsed.skipped;
   document.getElementById("bulk-export").classList.add("hidden");
   document.getElementById("bulk-review").classList.remove("hidden");
@@ -2009,10 +2053,10 @@ function renderBulkTable() {
     const view = document.createElement("button"); view.className = "small"; view.textContent = r.open ? "Hide questions" : "Questions";
     view.onclick = function () { r.open = !r.open; renderBulkTable(); };
     act.appendChild(view);
-    if (!bulk.created) {
+    if (r.resume || !bulk.created) {
       const rb = document.createElement("button"); rb.className = "small"; rb.textContent = r.resume ? "Resume \u2713" : "+ Resume";
-      rb.title = "Add this candidate's resume and get 2 personal questions from it";
-      rb.onclick = function () { resumeOpen(i); };
+      rb.title = r.resume ? "Open this candidate's resume in a side panel" : "Attach this candidate's resume and get 2 personal questions from it";
+      rb.onclick = function () { if (r.resume) resumeDrawerOpen(i); else resumeAttach(i); };
       act.appendChild(rb);
     }
     if (!bulk.created && bulk.fixed) {
@@ -2033,6 +2077,18 @@ function renderBulkTable() {
       const cp = document.createElement("button"); cp.className = "small"; cp.textContent = "Copy email";
       cp.onclick = function () { copyPlain(bulkEmailFor(r).text, cp); };
       act.appendChild(cp);
+      const ad2 = document.createElement("button"); ad2.className = "small"; ad2.textContent = "+ Add"; ad2.title = "Add questions from the library or write your own for this candidate";
+      ad2.onclick = function () { bulkOpenLibrary(i); };
+      act.appendChild(ad2);
+      if (!bulk.fixed) { const re2 = document.createElement("button"); re2.className = "small"; re2.textContent = "Re-roll"; re2.onclick = function () { r.questions = rollKeep(r); r.dirty = true; renderBulkTable(); }; act.appendChild(re2); }
+      const sv = document.createElement("button"); sv.className = "small"; sv.textContent = "Save questions"; sv.disabled = !r.dirty;
+      sv.title = "Saves the changed questions. The candidate gets the new set, as long as they have not completed the interview.";
+      sv.onclick = function () { saveRowQuestions(i, sv); };
+      r._sv = sv; act.appendChild(sv);
+      const ol = document.createElement("button"); ol.className = "small"; ol.textContent = "Open in Outlook";
+      ol.title = "Opens a ready draft in Outlook: To, subject and the formatted email filled in. You just press Send.";
+      ol.onclick = function () { downloadBlob(new Blob([buildEml(r)], { type: "message/rfc822" }), emlFileName(r)); };
+      act.appendChild(ol);
     }
     tr.appendChild(act); tb.appendChild(tr);
     if (r.open) {
@@ -2040,10 +2096,11 @@ function renderBulkTable() {
       r.questions.forEach(function (q, qi) {
         const row = document.createElement("div"); row.className = "bulk-qrow";
         const b = document.createElement("span"); b.className = "qb-badge " + (q.resume ? "rs" : q.category === CAT_CF ? "cf" : "tc"); b.textContent = q.resume ? "RESUME" : q.category === CAT_CF ? "CULTURE" : "TECH";
-        const ta = document.createElement("textarea"); ta.value = q.text; ta.disabled = bulk.created || (!!bulk.fixed && !q.resume);
-        ta.addEventListener("input", function () { q.text = ta.value; autosize(ta); });
+        const ta = document.createElement("textarea"); ta.value = q.text; ta.disabled = !bulk.created && !!bulk.fixed && !q.resume;
+        ta.addEventListener("input", function () { q.text = ta.value; autosize(ta); if (bulk.created) { r.dirty = true; if (r._sv) r._sv.disabled = false; } });
         row.appendChild(b); row.appendChild(ta);
-        if (!bulk.created && (!bulk.fixed || q.resume)) { const x = document.createElement("button"); x.className = "small rmb"; x.textContent = "\u2715"; x.title = "Remove this question"; x.style.cssText = "width:auto;margin:0;padding:4px 9px;"; x.onclick = function () { r.questions.splice(qi, 1); renderBulkTable(); }; row.appendChild(x); }
+        if ((!bulk.created && (!bulk.fixed || q.resume)) || (bulk.created && r.questions.length > 1)) { const x = document.createElement("button"); x.className = "small rmb"; x.textContent = "\u2715"; x.title = "Remove this question"; x.style.cssText = "width:auto;margin:0;padding:4px 9px;"; x.onclick = function () { r.questions.splice(qi, 1); if (bulk.created) r.dirty = true; renderBulkTable(); }; row.appendChild(x); }
+        if (q.resume && r.resume) { const rg = document.createElement("button"); rg.className = "small"; rg.textContent = "\u21bb"; rg.title = "Regenerate this question from the resume"; rg.style.cssText = "width:auto;margin:0;padding:4px 9px;"; rg.onclick = function () { resumeRegen(r, q, rg); }; row.appendChild(rg); }
         dt.appendChild(row);
         setTimeout(function () { autosize(ta); }, 0);
       });
@@ -2054,6 +2111,7 @@ function renderBulkTable() {
   const sa = document.getElementById("bulk-selall");
   if (sa) { sa.checked = bulk.rows.length > 0 && bulk.rows.every(function (r) { return r.sel; }); sa.onchange = function () { bulk.rows.forEach(function (r) { r.sel = sa.checked; }); renderBulkTable(); }; }
   document.getElementById("bulk-add-box").style.display = (bulk.created || bulk.fixed) ? "none" : "";
+  document.getElementById("bulk-resume-box").style.display = bulk.created ? "none" : "";
 }
 
 function copyPlain(text, btn) {
@@ -2074,7 +2132,8 @@ async function bulkCreate() {
       action: "createQBSessionsBulk", key: recruiterKey(), role: bulk.slug, roleLabel: role.label, passPrefix: passPrefixFor(bulk.slug),
       recruiterEmail: document.getElementById("rec-email").value.trim(),
       jd: currentJdInfo().text,
-      candidates: bulk.rows.map(function (r) { return { name: r.name, email: r.email, resume: r.resume || "", questions: r.questions.map(function (q) { return q.text.trim(); }) }; })
+      mode: bulk.fixed ? "fixed" : "random", link: roleLink(bulk.slug),
+      candidates: bulk.rows.map(function (r) { return { name: r.name, email: r.email, resume: r.resume || "", resumeQs: r.questions.filter(function (q) { return q.resume; }).length, questions: r.questions.map(function (q) { return q.text.trim(); }) }; })
     });
     (data.results || []).forEach(function (res) { const r = bulk.rows[res.index]; if (r) { r.id = res.sessionId; r.pass = res.passcode; } });
     if (bulk.rows.some(function (r) { return !r.pass; })) throw new Error("The server did not return a password for every candidate. Check the Sessions sheet.");
@@ -2158,6 +2217,8 @@ function makeZip(files) { // files: [{name, bytes}]
   end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
   return new Blob(chunks.concat(central, [new Uint8Array(end.buffer)]), { type: "application/zip" });
 }
+
+function emlFileName(r) { return (r.name.replace(/[^\p{L}\p{N} ._-]/gu, "").trim().slice(0, 40) || "candidate") + " " + r.id + ".eml"; }
 
 function downloadEmlZip() {
   const used = {};
@@ -2894,9 +2955,6 @@ async function bulkOpenBank(mode, rowIdx) {
       });
     }
     bulkCtx = { mode: mode, targets: targets };
-    document.getElementById("qb-ai-btn").disabled = true;
-    document.getElementById("qb-ai-hint").textContent = "AI personalisation needs one candidate's resume, so it isn't available for bulk. Use the library or write your own question.";
-    document.getElementById("qb-ai-list").innerHTML = "";
     document.getElementById("qb-search").value = "";
     document.getElementById("qb-title").textContent = mode === "fixed" ? "Fixed Question Set — " + role.label : mode === "manage" ? "Manage Question Bank — " + role.label
       : "Add questions for " + (targets.length === 1 ? bulk.rows[targets[0]].name : targets.length + " candidates");
@@ -2942,6 +3000,7 @@ async function bulkConfirm() { // called from confirmSelection()
         if (!r.questions.some(function (x) { return x.text.trim().toLowerCase() === t.toLowerCase(); })) r.questions.push({ category: q.category, text: t, custom: true });
       });
       if (targets.length === 1) r.open = true;
+      if (bulk.created) r.dirty = true;
     });
     closeBank();
     if (toSave.length && !/failed/.test(note)) toSave.forEach(function (q) { bulk.bank.push({ category: q.category, question: q.question, group: q.group || "" }); });
@@ -3007,66 +3066,204 @@ function rollKeep(r) {
   return bulkRoll().filter(function (q) { return texts.indexOf(q.text.trim().toLowerCase()) === -1; }).concat(keep);
 }
 
-/* ---------- recruiter: resume -> 2 personal questions ---------- */
-var RS = { idx: -1, gen: null };
-function resumeErr(m) { const e = document.getElementById("rs-err"); e.textContent = m || ""; e.style.display = m ? "block" : "none"; }
-function resumeOpen(i) {
+/* ---------- recruiter: resumes -> candidates, and personal questions from each resume ---------- */
+var RESUME_MAP = {};
+var NAME_STOP = /resume|curriculum|vitae|\bcv\b|profile|summary|contact|e-?mail|phone|mobile|address|objective|experience|education|skills|linkedin|github|www\.|http|declaration|career|page \d/i;
+function resumeKey(email, name) {
+  email = (email || "").trim().toLowerCase();
+  return email ? "e:" + email : "n:" + (name || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+function titleCaseName(s) { return s.toLowerCase().replace(/(^|[\s'’.-])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); }); }
+function guessEmail(text) { const m = text.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/); return m ? m[0] : ""; }
+function guessName(text, email, fileName) {
+  const lines = text.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 15);
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i].replace(/^(name|candidate name|full name)\s*[:\-–]\s*/i, "").replace(/[|•·,].*$/, "").trim();
+    if (!l || l.length > 40 || NAME_STOP.test(l) || /[\d@]/.test(l)) continue;
+    const w = l.split(/\s+/);
+    if (w.length < 2 || w.length > 4) continue;
+    if (!w.every(function (x) { return /^[A-Za-z][A-Za-z.'’-]*$/.test(x); })) continue;
+    return (l === l.toUpperCase() || l === l.toLowerCase()) ? titleCaseName(l) : l;
+  }
+  if (email) {
+    const loc = email.split("@")[0].replace(/\d+/g, "").split(/[._-]+/).filter(function (x) { return x.length > 1; });
+    if (loc.length) return titleCaseName(loc.slice(0, 3).join(" "));
+  }
+  return titleCaseName(fileName.replace(/\.[^.]+$/, "").replace(/[_\-.]+/g, " ").replace(/resume|cv/ig, "").trim()) || "Candidate";
+}
+function normResume(t) { return String(t || "").replace(/\r/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim(); }
+async function readResumeFile(f) {
+  const t = normResume(await extractFileText(f));
+  if (t.length < 80) throw new Error(f.name + ": very little text could be read (it may be a scanned image).");
+  return t.slice(0, 12000);
+}
+function resumeStatus(m) { const e = document.getElementById("bulk-resume-status"); if (e) e.textContent = m || ""; }
+
+// Import many resumes at once: each one adds a "Name, email" line (read from the resume) and keeps the resume text.
+async function resumeImport(inp) {
+  const files = Array.prototype.slice.call(inp.files || []); if (!files.length) return;
+  const st = document.getElementById("resume-import-status"); st.textContent = "Reading " + files.length + " resume(s)...";
+  const box = document.getElementById("bulk-text");
+  const seen = {}; parseCandidateText(box.value || "").people.forEach(function (p) { seen[p.email.toLowerCase()] = true; });
+  const lines = []; let noEmail = 0, dup = 0; const failed = [];
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    try {
+      const t = await readResumeFile(f), email = guessEmail(t), name = guessName(t, email, f.name);
+      if (email && seen[email.toLowerCase()]) { dup++; continue; }
+      if (email) seen[email.toLowerCase()] = true; else noEmail++;
+      RESUME_MAP[resumeKey(email, name)] = t;
+      lines.push(csvCell(name) + "," + email);
+    } catch (e) { failed.push(f.name); }
+  }
+  if (lines.length) box.value = (box.value.trim() ? box.value.replace(/\s+$/, "") + "\n" : "") + lines.join("\n");
+  st.textContent = lines.length + " candidate(s) added from resumes. Check the names and emails in the box below, then click “Prepare question sets”." +
+    (noEmail ? " " + noEmail + " had no email in the resume: type it after the comma." : "") +
+    (dup ? " " + dup + " duplicate(s) skipped." : "") + (failed.length ? " Could not read: " + failed.join(", ") + "." : "");
+  inp.value = "";
+}
+
+async function resumeAsk(r, count, isResumeQ) {
+  const d = await api({ action: "generateResumeQuestions", key: recruiterKey(), resume: r.resume, roleLabel: ROLES[bulk.slug].label,
+    jd: currentJdInfo().text, count: count,
+    existing: r.questions.filter(function (q) { return !isResumeQ(q); }).map(function (q) { return q.text; }) });
+  return d.questions || [];
+}
+function setResumeQs(r, qs) {
+  r.questions = r.questions.filter(function (q) { return !q.resume; })
+    .concat(qs.map(function (x) { return { category: CAT_TC, text: x.q, custom: true, resume: true }; }));
+}
+
+// One click: 2 resume questions for every ticked candidate that has a resume.
+async function bulkResumeQuestions() {
+  if (bulk.created) return;
+  const ticked = bulk.rows.filter(function (r) { return r.sel; });
+  if (!ticked.length) { resumeStatus("Tick the candidates first (first column), then click again."); return; }
+  const withR = ticked.filter(function (r) { return r.resume; }), without = ticked.filter(function (r) { return !r.resume; });
+  if (!withR.length) { resumeStatus("None of the ticked candidates has a resume yet. Import resumes above, or use “+ Resume” on a row."); return; }
+  const btn = document.getElementById("bulk-resume-btn"); btn.disabled = true;
+  const errs = []; let ok = 0;
+  for (let i = 0; i < withR.length; i++) {
+    resumeStatus("Reading resumes... " + (i + 1) + " of " + withR.length + ": " + withR[i].name);
+    try { setResumeQs(withR[i], await resumeAsk(withR[i], 2, function (q) { return q.resume; })); ok++; }
+    catch (e) { errs.push(withR[i].name + ": " + e.message); if (/sign in again/i.test(e.message)) break; }
+  }
+  btn.disabled = false; renderBulkTable();
+  resumeStatus("Resume questions added for " + ok + " candidate(s)." +
+    (without.length ? " Skipped " + without.length + " with no resume: " + without.map(function (r) { return r.name; }).slice(0, 6).join(", ") + (without.length > 6 ? "..." : "") + "." : "") +
+    (errs.length ? " Problems: " + errs.slice(0, 3).join(" | ") : ""));
+}
+
+// "+ Resume" on a row: pick that candidate's resume; 2 questions are made straight away.
+function resumeAttach(i) {
   const r = bulk.rows[i]; if (!r || bulk.created) return;
-  RS.idx = i; RS.gen = null;
-  document.getElementById("rs-heading").textContent = "Resume: " + r.name;
-  document.getElementById("rs-text").value = r.resume || "";
-  document.getElementById("rs-file").value = "";
-  document.getElementById("rs-out").classList.add("hidden");
-  document.getElementById("rs-list").innerHTML = "";
-  document.getElementById("rs-clear").classList.toggle("hidden", !r.resume);
-  resumeErr("");
-  document.getElementById("rs-overlay").classList.add("open");
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".pdf,.docx,.txt,.md";
+  inp.onchange = async function () {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    resumeStatus("Reading " + f.name + "...");
+    try {
+      r.resume = await readResumeFile(f);
+      setResumeQs(r, await resumeAsk(r, 2, function (q) { return q.resume; }));
+      r.open = true; renderBulkTable(); resumeStatus("Added 2 resume questions for " + r.name + ".");
+    } catch (e) { renderBulkTable(); resumeStatus(e.message); }
+  };
+  inp.click();
 }
-function resumeClose() { document.getElementById("rs-overlay").classList.remove("open"); RS.idx = -1; }
-async function resumeFile(inp) {
-  const f = inp.files && inp.files[0]; if (!f) return;
-  resumeErr("");
+
+// ↻ next to a resume question's ✕: replace just that question.
+async function resumeRegen(r, q, btn) {
+  if (!r.resume) return;
+  btn.disabled = true; btn.textContent = "...";
   try {
-    const t = (await extractFileText(f) || "").replace(/\r/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-    if (t.length < 80) throw new Error("Very little text could be read from this file (it may be a scanned image). Paste the text instead.");
-    document.getElementById("rs-text").value = t.slice(0, 12000);
-  } catch (e) { resumeErr(e.message || "Could not read this file. Paste the text instead."); }
+    const out = await resumeAsk(r, 1, function () { return false; });
+    if (out[0]) q.text = out[0].q;
+    if (bulk.created) r.dirty = true;
+    renderBulkTable();
+  } catch (e) { btn.disabled = false; btn.textContent = "↻"; resumeStatus(e.message); }
 }
-async function resumeGenerate() {
-  const r = bulk.rows[RS.idx]; if (!r) return;
-  const text = document.getElementById("rs-text").value.trim();
-  if (text.length < 80) { resumeErr("Add the resume first (upload a file or paste the text)."); return; }
-  resumeErr("");
-  const btn = document.getElementById("rs-gen"); btn.disabled = true; const old = btn.textContent; btn.textContent = "Reading the resume...";
+
+
+// ---------- after the IDs exist: save changed questions, and view the resume in a side panel ----------
+async function saveRowQuestions(i, btn) {
+  const r = bulk.rows[i]; if (!r || !r.id) return;
+  const st = document.getElementById("bulk-edit-status");
+  if (r.questions.some(function (q) { return !q.text.trim(); })) { st.textContent = "A question for " + r.name + " is empty. Fill it in or remove it."; return; }
+  btn.disabled = true; btn.textContent = "Saving...";
   try {
-    const d = await api({ action: "generateResumeQuestions", key: recruiterKey(), resume: text, roleLabel: ROLES[bulk.slug].label, jd: currentJdInfo().text,
-      existing: r.questions.filter(function (q) { return !q.resume; }).map(function (q) { return q.text; }) });
-    RS.gen = d.questions || [];
-    const list = document.getElementById("rs-list"); list.innerHTML = "";
-    RS.gen.forEach(function (x, k) {
-      const w = document.createElement("div"); w.className = "rs-q";
-      const ta = document.createElement("textarea"); ta.value = x.q; ta.id = "rs-q" + k;
-      const why = document.createElement("div"); why.className = "rs-why"; why.textContent = x.why ? "Why: " + x.why : "";
-      w.appendChild(ta); w.appendChild(why); list.appendChild(w);
-    });
-    document.getElementById("rs-out").classList.remove("hidden");
-    document.getElementById("rs-apply").textContent = "Add these 2 questions to " + r.name;
-  } catch (e) { resumeErr(e.message); }
-  btn.disabled = false; btn.textContent = RS.gen ? "Generate again" : old;
+    await api({ action: "updateQBQuestions", key: recruiterKey(), sessionId: r.id, questions: r.questions.map(function (q) { return q.text.trim(); }) });
+    r.dirty = false; renderBulkTable();
+    st.textContent = "Saved " + r.questions.length + " question(s) for " + r.name + ". They will be asked exactly these.";
+  } catch (e) { btn.disabled = false; btn.textContent = "Save questions"; st.textContent = "Could not save " + r.name + "'s questions: " + e.message; }
 }
-function resumeApply() {
-  const r = bulk.rows[RS.idx]; if (!r || !RS.gen) return;
-  const qs = [0, 1].map(function (k) { const t = document.getElementById("rs-q" + k); return t ? t.value.trim() : ""; }).filter(function (x) { return x; });
-  if (qs.length < 2) { resumeErr("Both questions need some text."); return; }
-  r.resume = document.getElementById("rs-text").value.trim().slice(0, 12000);
-  r.questions = r.questions.filter(function (q) { return !q.resume; }).concat(qs.map(function (t) { return { category: CAT_TC, text: t, custom: true, resume: true }; }));
-  r.open = true; resumeClose(); renderBulkTable();
+function resumeDrawerShow(title, text, i) {
+  const dr = document.getElementById("rs-drawer"); dr.classList.remove("wide", "rich");
+  document.getElementById("rs-d-title").textContent = title;
+  document.getElementById("rs-d-body").textContent = text;
+  const foot = document.getElementById("rs-d-foot"); foot.innerHTML = "";
+  if (i !== undefined && !bulk.created) {
+    const b = document.createElement("button"); b.className = "secondary"; b.style.cssText = "width:auto;margin:0;"; b.textContent = "Replace resume...";
+    b.onclick = function () { resumeDrawerClose(); resumeAttach(i); }; foot.appendChild(b);
+  }
+  const d = document.getElementById("rs-drawer"); d.classList.add("open"); d.setAttribute("aria-hidden", "false");
+  document.getElementById("rs-d-body").scrollTop = 0;
 }
-function resumeClear() {
-  const r = bulk.rows[RS.idx]; if (!r) return;
-  r.resume = ""; r.questions = r.questions.filter(function (q) { return !q.resume; });
-  resumeClose(); renderBulkTable();
+function resChip(label, value, cls) { const d = document.createElement("div"); d.className = "res-chip " + (cls || ""); d.appendChild(document.createTextNode(label)); const b = document.createElement("b"); b.textContent = value; d.appendChild(b); return d; }
+function resSection(parent, title, text) {
+  if (!text) return;
+  const h = document.createElement("div"); h.className = "res-h"; h.textContent = title; parent.appendChild(h);
+  const t = document.createElement("div"); t.className = "res-t"; t.textContent = text; parent.appendChild(t);
 }
+function resultNode(d, hRow) {
+  const root = document.createElement("div");
+  if (!d.completed) { root.textContent = "This candidate has not completed the interview yet."; return root; }
+  const chips = document.createElement("div"); chips.className = "res-chips";
+  const dec = d.decision || "Awaiting analysis", dl = dec.toLowerCase();
+  chips.appendChild(resChip("Decision", dec, /move ahead|pass|shortlist|recommend/.test(dl) ? "good" : /reject|fail/.test(dl) ? "bad" : "mid"));
+  if (d.commScore !== null && d.commScore !== undefined) chips.appendChild(resChip("Communication", d.commScore + "/10"));
+  if (d.techScore !== null && d.techScore !== undefined) chips.appendChild(resChip("Technical", d.techScore + "/10"));
+  if (d.integrityRisk) chips.appendChild(resChip("Integrity risk", d.integrityRisk, d.integrityRisk === "Low" ? "good" : d.integrityRisk === "High" ? "bad" : "mid"));
+  root.appendChild(chips);
+  if (!d.hasAnalysis) { const n = document.createElement("div"); n.className = "res-t"; n.textContent = "The recording is in, but the analysis has not arrived yet. Refresh in a minute."; root.appendChild(n); }
+  resSection(root, "Why this decision", d.decisionWhy);
+  resSection(root, "Interview summary", d.summary);
+  resSection(root, "Communication", d.commReason);
+  resSection(root, "Technical", d.techReason);
+  resSection(root, "Integrity checks (a person decides)", (d.integrityNotes || "") + (d.cheatFlags ? "\nBrowser flags: " + d.cheatFlags : ""));
+  resSection(root, "Proctoring log", d.proctoring);
+  resSection(root, "Questions asked", d.questions);
+  const h = document.createElement("div"); h.className = "res-h"; h.textContent = "Files"; root.appendChild(h);
+  const lk = document.createElement("div"); lk.className = "res-links";
+  [["Interview video", d.video], ["ID photo", d.idPhoto]].forEach(function (x) {
+    if (x[1] && /^https:\/\//i.test(x[1])) { const a = document.createElement("a"); a.href = x[1]; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = x[0]; lk.appendChild(a); }
+  });
+  if (hRow && hRow.hasResume) { const a = document.createElement("a"); a.href = "#"; a.textContent = "Resume"; a.onclick = function (ev) { ev.preventDefault(); historyResume(d.sessionId, d.name); }; lk.appendChild(a); }
+  root.appendChild(lk);
+  if (d.transcript) {
+    const det = document.createElement("details"); det.style.marginTop = "14px";
+    const sm = document.createElement("summary"); sm.textContent = "Full transcript"; sm.style.cursor = "pointer"; sm.style.fontWeight = "700"; det.appendChild(sm);
+    const t = document.createElement("div"); t.className = "res-t"; t.style.marginTop = "6px"; t.textContent = d.transcript; det.appendChild(t); root.appendChild(det);
+  }
+  return root;
+}
+async function historyResults(sessionId, name) {
+  const dr = document.getElementById("rs-drawer");
+  document.getElementById("rs-d-title").textContent = "Results: " + name;
+  const body = document.getElementById("rs-d-body"); body.textContent = "Loading...";
+  document.getElementById("rs-d-foot").innerHTML = "";
+  dr.classList.add("open", "wide", "rich"); dr.setAttribute("aria-hidden", "false");
+  try {
+    const d = await api({ action: "getInterviewResult", key: recruiterKey(), sessionId: sessionId });
+    const hRow = HIST.filter(function (h) { return h.sessionId === sessionId; })[0];
+    body.innerHTML = ""; body.appendChild(resultNode(d, hRow)); body.scrollTop = 0;
+  } catch (e) { body.textContent = e.message; }
+}
+function resumeDrawerOpen(i) { const r = bulk.rows[i]; if (r && r.resume) resumeDrawerShow("Resume: " + r.name, r.resume, i); }
+function resumeDrawerClose() { const d = document.getElementById("rs-drawer"); d.classList.remove("open"); d.setAttribute("aria-hidden", "true"); }
+async function historyResume(sessionId, name) {
+  try { const d = await api({ action: "getSessionResume", key: recruiterKey(), sessionId: sessionId }); resumeDrawerShow("Resume: " + (d.name || name), d.resume); }
+  catch (e) { alert(e.message); }
+}
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") resumeDrawerClose(); });
 
 /* ---------- candidate: camera positioning check ---------- */
 var CamCheck = (function () {
