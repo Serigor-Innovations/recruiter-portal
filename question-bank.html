@@ -119,6 +119,19 @@
   .file-status.success { color: #166534; }
   .file-status.error { color: #B91C1C; }
 
+
+  /* ===== call button + live subtitles ===== */
+  .ai-call-row { text-align: center; margin: 4px auto 4px; }
+  #ai-start-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: auto; max-width: 360px; min-width: 280px; padding: 16px 34px; font-size: 17px; font-weight: 700; border-radius: 40px; background: linear-gradient(180deg, #FCD34D, #F59E0B); color: #111827; border: 0; cursor: pointer; box-shadow: 0 10px 30px rgba(245,158,11,0.35); }
+  #ai-start-btn:disabled { opacity: .6; cursor: default; }
+  #ai-start-btn svg { width: 20px; height: 20px; }
+  #ai-call-msg { font-size: 13px; color: #94A3B8; margin-top: 10px; min-height: 18px; }
+  #ai-call-msg.err { color: #F87171; }
+  #ai-captions { max-width: 640px; margin: 14px auto 0; background: rgba(15,23,42,0.85); border: 1px solid rgba(148,163,184,0.25); border-radius: 14px; padding: 12px 16px; text-align: left; min-height: 54px; }
+  #ai-captions .cap-l { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #FCD34D; }
+  #ai-captions .cap-t { font-size: 15px; line-height: 1.5; color: #F1F5F9; margin-top: 2px; }
+  #ai-captions .cap-u .cap-l { color: #60A5FA; } #ai-captions .cap-u .cap-t { color: #CBD5E1; font-size: 13px; }
+
   /* ===== FOCUS MODE: richer dark theme for candidate-facing screens ===== */
   .container.focus-mode {
     max-width: 920px;
@@ -707,7 +720,7 @@
     <div class="live-badge-focus"><span class="live-dot"></span> LIVE PROCTORING ACTIVATED</div>
     <h2 style="margin-top:16px;">Interview System Active</h2>
     <p style="font-size:14px; max-width:520px; margin:0 auto;">
-      Click the <strong>call button in the bottom-right corner</strong> of your screen to begin speaking with the AI interviewer.
+      Press <strong>Start Interview Call</strong> below to begin speaking with the AI interviewer. What the interviewer says also appears as subtitles.
     </p>
 
     <div class="interview-hero">
@@ -723,10 +736,19 @@
               <path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.24.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>
             </svg>
           </div>
-          <div class="ai-panel-text">Your AI interviewer is in the call window at the bottom-right of your screen ( below need help? text). Click its start a call button to start, then speak naturally.</div>
+          <div class="ai-panel-text" id="ai-state">Your AI interviewer will speak to you here. Press Start Interview Call, then speak naturally.</div>
         </div>
       </div>
     </div>
+
+    <div class="ai-call-row">
+      <button id="ai-start-btn" type="button" onclick="startAiCall()" disabled>
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.24.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>
+        <span id="ai-start-label">Start Interview Call</span>
+      </button>
+      <div id="ai-call-msg" aria-live="polite">Preparing...</div>
+    </div>
+    <div id="ai-captions" aria-live="polite"><div class="cap-l">Subtitles</div><div class="cap-t" style="color:#64748B;">The interviewer's words will appear here.</div></div>
 
     <div class="reminder-strip">
       <div class="reminder-strip-header" id="reminder-toggle" onclick="toggleReminderStrip()">
@@ -2394,68 +2416,6 @@ async function verifyAndProceed() {
 // ---------------------------------------------------------
 // START: camera + recording + proctoring + the role's ElevenLabs agent
 // ---------------------------------------------------------
-// ---------------------------------------------------------
-// Recording mix: candidate camera + microphone + the AI interviewer's voice.
-// The AI voice is picked up from the voice library's own audio output, so no
-// permission prompt is needed. If anything here fails, recording falls back
-// to the camera and microphone only, exactly as before.
-// ---------------------------------------------------------
-var recMix = { ctx: null, dest: null, seen: null, own: null, active: false, agentTaps: 0 };
-function recMixAddAgent(ms) {
-  try {
-    if (!recMix.active || !ms || !ms.getAudioTracks || !ms.getAudioTracks().length) return;
-    if (recMix.seen.has(ms)) return;
-    recMix.seen.add(ms);
-    const src = recMix.ctx.createMediaStreamSource(ms);
-    src.connect(recMix.dest); recMix.agentTaps++;
-  } catch (e) { /* keep recording without this source */ }
-}
-function recMixStart(stream) {
-  recMix = { ctx: null, dest: null, seen: new WeakSet(), own: {}, active: false, agentTaps: 0 };
-  try {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC || !stream.getAudioTracks().length) return stream;
-    const ctx = new AC(); if (ctx.state === "suspended") ctx.resume();
-    const dest = ctx.createMediaStreamDestination();
-    ctx.createMediaStreamSource(new MediaStream([stream.getAudioTracks()[0]])).connect(dest);
-    stream.getTracks().forEach(function (t) { recMix.own[t.id] = 1; });
-    recMix.ctx = ctx; recMix.dest = dest; recMix.active = true;
-    if (!window.__recTapInstalled) {
-      window.__recTapInstalled = true;
-      // 1) audio elements playing a MediaStream (WebRTC voice, or the library's output element)
-      const origPlay = HTMLMediaElement.prototype.play;
-      HTMLMediaElement.prototype.play = function () {
-        try {
-          const ms = this.srcObject;
-          if (recMix.active && ms && typeof MediaStream !== "undefined" && ms instanceof MediaStream && this.id !== "webcam-feed") {
-            const own = ms.getAudioTracks().some(function (t) { return recMix.own[t.id]; });
-            if (!own) { recMixAddAgent(ms); ms.addEventListener("addtrack", function () { recMix.seen.delete(ms); recMixAddAgent(ms); }); }
-          }
-        } catch (e) {}
-        return origPlay.apply(this, arguments);
-      };
-      // 2) older library builds that play straight to the speakers through Web Audio
-      const origConnect = AudioNode.prototype.connect;
-      AudioNode.prototype.connect = function (target) {
-        try {
-          if (recMix.active && target && target === this.context.destination && this.context !== recMix.ctx && !this.__recTapped) {
-            this.__recTapped = true;
-            const md = this.context.createMediaStreamDestination();
-            origConnect.call(this, md);
-            recMixAddAgent(md.stream);
-          }
-        } catch (e) {}
-        return origConnect.apply(this, arguments);
-      };
-    }
-    const out = new MediaStream();
-    stream.getVideoTracks().forEach(function (t) { out.addTrack(t); });
-    dest.stream.getAudioTracks().forEach(function (t) { out.addTrack(t); });
-    return out;
-  } catch (e) { recMix.active = false; return stream; }
-}
-function recMixStop() { try { recMix.active = false; if (recMix.ctx) recMix.ctx.close(); } catch (e) {} }
-
 function launchInterview() {
   document.getElementById("rules-view").classList.add("hidden");
   document.getElementById("interview-active-view").classList.remove("hidden");
@@ -2480,13 +2440,223 @@ function launchInterview() {
       setupVoiceDetection(stream);
       startFaceMonitoring();
       try { Integrity.start(stream, document.getElementById("webcam-feed")); } catch (e) {}
-      loadElevenLabsWidget();
+      aiPrepare();
     })
     .catch(function (err) {
       document.getElementById("interview-active-view").classList.add("hidden");
       document.getElementById("rules-view").classList.remove("hidden");
       alert("Camera/microphone access is required to begin: " + err.message);
     });
+}
+
+// ---------------------------------------------------------
+// RECORDING MIX + SUBTITLES
+// The saved video holds the candidate's camera and microphone, the AI
+// interviewer's voice, and the interviewer's words as subtitles at the bottom
+// of the picture. If any part fails, recording falls back to camera + mic.
+// ---------------------------------------------------------
+var CAP = { ai: "", user: "", userAt: 0, aiAt: 0 };
+var recMix = { ctx: null, dest: null, own: {}, tracks: {}, pending: [], active: false, agentTaps: 0, timer: 0 };
+
+function capRender() {
+  const box = document.getElementById("ai-captions"); if (!box) return;
+  box.innerHTML = "";
+  const add = function (cls, label, text) {
+    const d = document.createElement("div"); if (cls) d.className = cls;
+    const l = document.createElement("div"); l.className = "cap-l"; l.textContent = label;
+    const t = document.createElement("div"); t.className = "cap-t"; t.textContent = text;
+    d.appendChild(l); d.appendChild(t); box.appendChild(d);
+  };
+  if (CAP.ai) add("", "Interviewer", CAP.ai);
+  if (CAP.user && CAP.userAt > CAP.aiAt) add("cap-u", "You", CAP.user);
+  if (!CAP.ai) add("", "Subtitles", "The interviewer's words will appear here.");
+}
+function capSet(source, text) {
+  text = String(text || "").trim(); if (!text) return;
+  if (source === "user") { CAP.user = text; CAP.userAt = Date.now(); } else { CAP.ai = text; CAP.aiAt = Date.now(); }
+  capRender();
+}
+
+function recMixAddTrack(tr) {
+  try {
+    if (!recMix.active || !tr || tr.kind !== "audio" || recMix.tracks[tr.id] || recMix.own[tr.id]) return;
+    recMix.tracks[tr.id] = 1;
+    recMix.ctx.createMediaStreamSource(new MediaStream([tr])).connect(recMix.dest);
+    recMix.agentTaps++;
+  } catch (e) { /* keep recording without this source */ }
+}
+function recMixAddStream(ms) {
+  try {
+    if (!ms || !ms.getAudioTracks) return;
+    ms.getAudioTracks().forEach(recMixAddTrack);
+    if (!ms.__recL) { ms.__recL = 1; ms.addEventListener("addtrack", function (e) { recMixAddTrack(e.track); }); }
+  } catch (e) {}
+}
+// Called once the interviewer has started speaking: if no stream-based capture worked,
+// use the Web Audio taps that were prepared on the side.
+function recMixFinalizeAgent() {
+  if (!recMix.active || recMix.agentTaps) return;
+  recMix.pending.forEach(function (ms) { recMixAddStream(ms); });
+}
+function recMixInstallHooks() {
+  if (window.__recHooks) return; window.__recHooks = true;
+  try { // 1) WebRTC voice: every remote audio track
+    const Orig = window.RTCPeerConnection;
+    if (Orig) {
+      const Wrapped = function () { const pc = new (Function.prototype.bind.apply(Orig, [null].concat(Array.prototype.slice.call(arguments))))(); try { pc.addEventListener("track", function (e) { recMixAddTrack(e.track); }); } catch (x) {} return pc; };
+      Wrapped.prototype = Orig.prototype; Object.setPrototypeOf(Wrapped, Orig); window.RTCPeerConnection = Wrapped;
+    }
+  } catch (e) {}
+  try { // 2) any element that is given a stream to play (with or without calling play())
+    const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "srcObject");
+    if (d && d.set) Object.defineProperty(HTMLMediaElement.prototype, "srcObject", { configurable: true, enumerable: d.enumerable, get: d.get,
+      set: function (v) { try { if (recMix.active && typeof MediaStream !== "undefined" && v instanceof MediaStream && this.id !== "webcam-feed" && this.id !== "cc-video") recMixAddStream(v); } catch (x) {} return d.set.call(this, v); } });
+  } catch (e) {}
+  try { // 3) Web Audio output straight to the speakers (kept in reserve, see recMixFinalizeAgent)
+    const oc = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (target) {
+      try {
+        if (recMix.active && target && target === this.context.destination && this.context !== recMix.ctx && !this.__recTapped) {
+          this.__recTapped = true;
+          const md = this.context.createMediaStreamDestination(); oc.call(this, md); recMix.pending.push(md.stream);
+        }
+      } catch (x) {}
+      return oc.apply(this, arguments);
+    };
+  } catch (e) {}
+}
+
+function recMixWrap(text, ctx, maxW) {
+  const words = String(text).split(/\s+/), lines = []; let cur = "";
+  words.forEach(function (w) { const t = cur ? cur + " " + w : w; if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; });
+  if (cur) lines.push(cur); return lines;
+}
+function recMixCompose(stream) {
+  const vt = stream.getVideoTracks()[0]; if (!vt) return null;
+  const st = vt.getSettings ? vt.getSettings() : {}, W = st.width || 480, H = st.height || 360;
+  const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.srcObject = new MediaStream([vt]);
+  v.play().catch(function () {});
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const g = cv.getContext("2d"); if (!g || !cv.captureStream) return null;
+  const fs = Math.max(12, Math.round(H / 24)), pad = Math.round(fs * 0.6);
+  recMix.timer = setInterval(function () {
+    try {
+      if (v.readyState >= 2) g.drawImage(v, 0, 0, W, H);
+      g.font = "600 " + fs + "px Arial, sans-serif"; g.textBaseline = "top";
+      const rows = [];
+      if (CAP.ai) recMixWrap("Interviewer: " + CAP.ai, g, W - pad * 2).forEach(function (l) { rows.push({ t: l, c: "#FFFFFF" }); });
+      if (CAP.user && CAP.userAt > CAP.aiAt) recMixWrap("Candidate: " + CAP.user, g, W - pad * 2).slice(0, 2).forEach(function (l) { rows.push({ t: l, c: "#93C5FD" }); });
+      const maxRows = Math.floor((H * 0.45) / (fs * 1.3)), show = rows.length > maxRows ? rows.slice(0, maxRows - 1).concat([{ t: rows[maxRows - 1].t.replace(/\s*\S*$/, "") + "...", c: rows[maxRows - 1].c }]) : rows;
+      if (show.length) {
+        const bh = show.length * fs * 1.3 + pad * 2;
+        g.fillStyle = "rgba(0,0,0,0.62)"; g.fillRect(0, H - bh, W, bh);
+        show.forEach(function (r, i) { g.fillStyle = r.c; g.fillText(r.t, pad, H - bh + pad + i * fs * 1.3); });
+      }
+    } catch (e) {}
+  }, 66);
+  return cv.captureStream(15).getVideoTracks()[0] || null;
+}
+function recMixStart(stream) {
+  recMix = { ctx: null, dest: null, own: {}, tracks: {}, pending: [], active: false, agentTaps: 0, timer: 0 };
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC || !stream.getAudioTracks().length) return stream;
+    const ctx = new AC(); if (ctx.state === "suspended") ctx.resume();
+    const dest = ctx.createMediaStreamDestination();
+    ctx.createMediaStreamSource(new MediaStream([stream.getAudioTracks()[0]])).connect(dest);
+    stream.getTracks().forEach(function (t) { recMix.own[t.id] = 1; });
+    recMix.ctx = ctx; recMix.dest = dest; recMix.active = true;
+    recMixInstallHooks();
+    const out = new MediaStream();
+    let vtrack = null; try { vtrack = recMixCompose(stream); } catch (e) { vtrack = null; }
+    if (vtrack) out.addTrack(vtrack); else stream.getVideoTracks().forEach(function (t) { out.addTrack(t); });
+    dest.stream.getAudioTracks().forEach(function (t) { out.addTrack(t); });
+    return out;
+  } catch (e) { recMix.active = false; return stream; }
+}
+function recMixStop() { try { recMix.active = false; if (recMix.timer) clearInterval(recMix.timer); if (recMix.ctx) recMix.ctx.close(); } catch (e) {} }
+
+// ---------------------------------------------------------
+// THE CALL: a centred button that starts the ElevenLabs agent, with live subtitles.
+// If this can't start, the standard corner widget is used instead (no subtitles).
+// ---------------------------------------------------------
+var aiConv = null, aiStarting = false, aiLegacy = false;
+const AI_SDK_URL = "https://cdn.jsdelivr.net/npm/@elevenlabs/client/+esm";
+function aiMsg(t, isErr) { const m = document.getElementById("ai-call-msg"); if (m) { m.textContent = t || ""; m.className = isErr ? "err" : ""; } }
+function aiDynamicVars() {
+  const role = ROLES[roleParam];
+  return {
+    session_id: String(sessionData.id),
+    candidate_name: sessionData.name || "Candidate",
+    role: role.label,
+    company_info: role.label,
+    job_description: (sessionData.jd && sessionData.jd.trim()) ? sessionData.jd : (role.label + " position"),
+    candidate_resume: "Not provided",
+    interview_questions: sessionData.questions || "Use the questions already configured in your instructions.",
+    client_industry: "Not specified",
+    client_details: "Not specified"
+  };
+}
+function aiPrepare() {
+  const b = document.getElementById("ai-start-btn");
+  if (b) b.disabled = false;
+  aiMsg("Press the button, allow the microphone if asked, then speak naturally.");
+}
+async function startAiCall() {
+  if (aiStarting || aiConv || interviewFinished) return;
+  aiStarting = true;
+  const btn = document.getElementById("ai-start-btn"), label = document.getElementById("ai-start-label");
+  btn.disabled = true; label.textContent = "Connecting...";
+  aiMsg("Allow the microphone if your browser asks.");
+  const role = ROLES[roleParam], vars = aiDynamicVars();
+  let lastErr = null;
+  if (location.protocol === "file:") {
+    aiStarting = false; btn.disabled = false; label.textContent = "Start Interview Call";
+    aiMsg("This page was opened from a file on the computer, so ElevenLabs blocks the call. Open it through the company link instead.", true);
+    return;
+  }
+  try {
+    const mod = await import(AI_SDK_URL);
+    const Conv = mod.Conversation || (mod.default && mod.default.Conversation);
+    if (!Conv || !Conv.startSession) throw new Error("voice library unavailable");
+    const types = ["webrtc", "websocket"];
+    for (let i = 0; i < types.length && !aiConv; i++) {
+      try {
+        aiConv = await Conv.startSession({
+          agentId: role.agentId, connectionType: types[i], dynamicVariables: vars,
+          onConnect: function () { aiMsg("Connected. The interviewer will greet you; just speak naturally."); },
+          onModeChange: function (m) {
+            const mode = m && (m.mode || m);
+            if (mode === "speaking") { markInterviewStarted(); setTimeout(recMixFinalizeAgent, 1500); }
+          },
+          onMessage: function (m) {
+            markInterviewStarted();
+            const src = String((m && (m.source || m.role)) || "ai").toLowerCase(), text = m && (m.message || m.text);
+            capSet(src === "user" ? "user" : "ai", text);
+          },
+          onError: function (e) { aiMsg("Voice connection problem: " + (typeof e === "string" ? e : (e && e.message) || "please check your internet"), true); },
+          onDisconnect: function () {
+            aiConv = null; aiStarting = false;
+            if (interviewFinished) return;
+            if (interviewHasStarted) finishInterview();
+            else { label.textContent = "Reconnect Call"; btn.disabled = false; aiMsg("The call dropped before it began. Press the button to try again.", true); }
+          }
+        });
+      } catch (e) { lastErr = e; aiConv = null; }
+    }
+    if (!aiConv) throw lastErr || new Error("could not connect");
+    label.textContent = "Call in progress";
+    aiStarting = false;
+  } catch (err) {
+    aiStarting = false;
+    console.warn("Custom call unavailable, using the standard widget:", err);
+    if (!aiLegacy) {
+      aiLegacy = true;
+      aiMsg("Use the call button in the bottom-right corner of your screen to begin. (Subtitles are not available in this mode.)");
+      label.textContent = "Use bottom-right button";
+      loadElevenLabsWidget();
+    }
+  }
 }
 
 function loadElevenLabsWidget() {
@@ -2621,6 +2791,7 @@ function finishInterview() {
   try { Integrity.finish(); } catch (e) {}
 
   // Removing the widget closes the call, which makes ElevenLabs send the post-call results.
+  if (aiConv) { try { aiConv.endSession(); } catch (e) {} aiConv = null; }
   const widget = document.querySelector("elevenlabs-convai");
   if (widget) widget.remove();
   if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
