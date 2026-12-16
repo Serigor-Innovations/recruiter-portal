@@ -2394,6 +2394,68 @@ async function verifyAndProceed() {
 // ---------------------------------------------------------
 // START: camera + recording + proctoring + the role's ElevenLabs agent
 // ---------------------------------------------------------
+// ---------------------------------------------------------
+// Recording mix: candidate camera + microphone + the AI interviewer's voice.
+// The AI voice is picked up from the voice library's own audio output, so no
+// permission prompt is needed. If anything here fails, recording falls back
+// to the camera and microphone only, exactly as before.
+// ---------------------------------------------------------
+var recMix = { ctx: null, dest: null, seen: null, own: null, active: false, agentTaps: 0 };
+function recMixAddAgent(ms) {
+  try {
+    if (!recMix.active || !ms || !ms.getAudioTracks || !ms.getAudioTracks().length) return;
+    if (recMix.seen.has(ms)) return;
+    recMix.seen.add(ms);
+    const src = recMix.ctx.createMediaStreamSource(ms);
+    src.connect(recMix.dest); recMix.agentTaps++;
+  } catch (e) { /* keep recording without this source */ }
+}
+function recMixStart(stream) {
+  recMix = { ctx: null, dest: null, seen: new WeakSet(), own: {}, active: false, agentTaps: 0 };
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC || !stream.getAudioTracks().length) return stream;
+    const ctx = new AC(); if (ctx.state === "suspended") ctx.resume();
+    const dest = ctx.createMediaStreamDestination();
+    ctx.createMediaStreamSource(new MediaStream([stream.getAudioTracks()[0]])).connect(dest);
+    stream.getTracks().forEach(function (t) { recMix.own[t.id] = 1; });
+    recMix.ctx = ctx; recMix.dest = dest; recMix.active = true;
+    if (!window.__recTapInstalled) {
+      window.__recTapInstalled = true;
+      // 1) audio elements playing a MediaStream (WebRTC voice, or the library's output element)
+      const origPlay = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        try {
+          const ms = this.srcObject;
+          if (recMix.active && ms && typeof MediaStream !== "undefined" && ms instanceof MediaStream && this.id !== "webcam-feed") {
+            const own = ms.getAudioTracks().some(function (t) { return recMix.own[t.id]; });
+            if (!own) { recMixAddAgent(ms); ms.addEventListener("addtrack", function () { recMix.seen.delete(ms); recMixAddAgent(ms); }); }
+          }
+        } catch (e) {}
+        return origPlay.apply(this, arguments);
+      };
+      // 2) older library builds that play straight to the speakers through Web Audio
+      const origConnect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function (target) {
+        try {
+          if (recMix.active && target && target === this.context.destination && this.context !== recMix.ctx && !this.__recTapped) {
+            this.__recTapped = true;
+            const md = this.context.createMediaStreamDestination();
+            origConnect.call(this, md);
+            recMixAddAgent(md.stream);
+          }
+        } catch (e) {}
+        return origConnect.apply(this, arguments);
+      };
+    }
+    const out = new MediaStream();
+    stream.getVideoTracks().forEach(function (t) { out.addTrack(t); });
+    dest.stream.getAudioTracks().forEach(function (t) { out.addTrack(t); });
+    return out;
+  } catch (e) { recMix.active = false; return stream; }
+}
+function recMixStop() { try { recMix.active = false; if (recMix.ctx) recMix.ctx.close(); } catch (e) {} }
+
 function launchInterview() {
   document.getElementById("rules-view").classList.add("hidden");
   document.getElementById("interview-active-view").classList.remove("hidden");
@@ -2406,9 +2468,9 @@ function launchInterview() {
       mediaStreamRef = stream;
       document.getElementById("webcam-feed").srcObject = stream;
 
-      const options = { videoBitsPerSecond: 250000, audioBitsPerSecond: 32000 };
+      const options = { videoBitsPerSecond: 250000, audioBitsPerSecond: 40000 };
       if (window.MediaRecorder && MediaRecorder.isTypeSupported("video/webm;codecs=vp8")) options.mimeType = "video/webm;codecs=vp8";
-      mediaRecorder = new MediaRecorder(stream, options);
+      mediaRecorder = new MediaRecorder(recMixStart(stream), options);
       mediaRecorder.ondataavailable = function (e) { if (e.data.size > 0) recordedChunks.push(e.data); };
       mediaRecorder.onstop = function () { uploadVideoAssetToDrive(); };
       mediaRecorder.start(1000);
@@ -2614,6 +2676,7 @@ async function uploadVideoAssetToDrive() {
     endBtn.textContent = "Interview Submitted \u2713";
     interviewInProgress = false;
     if (mediaStreamRef) mediaStreamRef.getTracks().forEach(function (t) { t.stop(); });
+    recMixStop();
   } catch (err) {
     console.error(err);
     statusEl.textContent = "Upload failed: " + err.message + " \u2014 please keep this tab open and try again.";
