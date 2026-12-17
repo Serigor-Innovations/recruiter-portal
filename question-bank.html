@@ -352,6 +352,9 @@
   .mode-tabs { display:flex; gap:0; margin:18px 0 4px; border:1px solid #CBD5E1; border-radius:10px; overflow:hidden; }
   .mode-tab { margin:0 !important; border-radius:0 !important; background:#F1F5F9 !important; color:#475569 !important; padding:11px !important; }
   .mode-tab.active { background:#2563EB !important; color:#fff !important; }
+  .adv-grid { display:grid; grid-template-columns:1fr 84px; gap:8px 12px; align-items:center; margin:8px 0; }
+  .adv-grid label { margin:0; font-weight:600; font-size:13px; }
+  .adv-grid input { width:84px; margin:0; text-align:center; }
   .bulk-tbl { width:100%; border-collapse:collapse; font-size:13px; }
   .bulk-tbl th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:#64748B; padding:6px 8px; border-bottom:2px solid #E2E8F0; }
   .bulk-tbl td { padding:8px; border-bottom:1px solid #E2E8F0; vertical-align:top; word-break:break-word; }
@@ -484,7 +487,12 @@
       <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="adminSignOut()" title="Sign out of the recruiter area">Sign out</button>
     </div>
     <h2>Question Bank Interview</h2>
-    <p style="font-size:13px; color:#64748B; text-align:center;">Pick the job, add one candidate or many, and each gets their own ID, password and a random set of 3 Cultural Fit + 3 Technical questions. You can add more questions from the library or write your own. The AI interviewer asks exactly the questions you approve.</p>
+    <p id="qb-intro" style="font-size:13px; color:#64748B; text-align:center;">Pick the job, add one candidate or many, and each gets their own ID, password and a random set of 3 Cultural Fit + 3 Technical questions. You can add more questions from the library or write your own. The AI interviewer asks exactly the questions you approve.</p>
+
+    <div class="mode-tabs" id="level-tabs">
+      <button class="mode-tab active" id="tab-normal" onclick="advSetLevel(false)">Normal</button>
+      <button class="mode-tab" id="tab-adv" onclick="advSetLevel(true)" title="For experienced candidates: choose how many questions come from the resume, the technical bank and cultural fit">Advanced roles</button>
+    </div>
 
     <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">Job Role <button type="button" class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="openRoleModal()">+ Add job role</button></label>
     <select id="role-select"></select>
@@ -543,7 +551,7 @@
     <!-- ===================== BULK PANEL ===================== -->
     <div id="bulk-panel" class="hidden">
       <h2 style="font-size:17px; margin-top:24px;">Candidates</h2>
-      <p style="font-size:12.5px; color:#64748B; text-align:center;">One candidate or many, same role. Each gets their own ID, password and a fresh random 3 Cultural Fit + 3 Technical set.</p>
+      <p id="bulk-intro" style="font-size:12.5px; color:#64748B; text-align:center;">One candidate or many, same role. Each gets their own ID, password and a fresh random 3 Cultural Fit + 3 Technical set.</p>
       <div class="jd-tools" style="justify-content:center;"><button class="secondary" onclick="bulkOpenManage()">Manage Question Bank</button></div>
       <div class="qb-custom" id="bulk-qmode-box" style="margin-top:12px;">
         <div style="font-size:12px;font-weight:700;color:#1D4ED8;">Question set for this batch</div>
@@ -551,6 +559,25 @@
         <label style="font-weight:400;display:flex;gap:8px;align-items:flex-start;margin:4px 0 8px;"><input type="radio" name="bulk-qmode" value="fixed" style="width:auto;margin-top:3px;"> <span>Fixed question set for this job &mdash; everyone gets the same questions in the same order</span></label>
         <div class="row"><button class="secondary" onclick="fixedOpenEditor()">Edit fixed question set</button></div>
         <div class="hint" id="fixed-status" style="margin-top:6px;"></div>
+      </div>
+
+      <div class="qb-custom hidden" id="adv-box" style="margin-top:12px;">
+        <div style="font-size:12px;font-weight:700;color:#1D4ED8;">Advanced roles: questions for each candidate</div>
+        <div class="hint" style="margin:4px 0 8px;">For experienced candidates. Choose 0 to 10 for each kind. Technical skills and communication matter most here, so the defaults lean technical and cultural fit is kept small.</div>
+        <div class="adv-grid">
+          <label for="adv-rs">From the candidate&rsquo;s resume (written by AI)</label><input type="number" id="adv-rs" min="0" max="10" step="1" value="4" oninput="advOnInput()">
+          <label for="adv-tc">Technical (from the question bank)</label><input type="number" id="adv-tc" min="0" max="10" step="1" value="5" oninput="advOnInput()">
+          <label for="adv-cf">Cultural fit (from the question bank)</label><input type="number" id="adv-cf" min="0" max="10" step="1" value="1" oninput="advOnInput()">
+        </div>
+        <div class="hint" id="adv-total" aria-live="polite"></div>
+        <label style="font-weight:400;display:flex;gap:8px;align-items:flex-start;margin:10px 0 4px;"><input type="checkbox" id="adv-shared" style="width:auto;margin-top:3px;" onchange="advOnInput()"> <span>Same technical and cultural-fit questions for everyone in this batch (one shared draw). Resume questions are always personal.</span></label>
+        <details id="adv-prompt-wrap" style="margin-top:10px;">
+          <summary style="cursor:pointer;font-size:13px;font-weight:600;color:#2563EB;">Prompt for the resume questions (optional)</summary>
+          <div class="hint" style="margin:6px 0;">Leave it empty to use the built-in rules (relevant to the job, based on what the resume stresses most, fundamentals and projects, nothing obsolete). If you write a prompt, it <b>replaces</b> the built-in rules: the AI is told only what you write here. Added automatically: the job title, the job description, the candidate&rsquo;s resume, how many questions to write, and the output format.</div>
+          <textarea id="adv-prompt" oninput="advOnInput()" style="height:190px;" placeholder="e.g. Ask {what you want} about the technologies and projects in this resume that match the job description..."></textarea>
+          <div class="jd-tools"><button class="secondary" onclick="advUseRules()">Start from the built-in rules</button><button class="secondary" onclick="advClearPrompt()">Clear</button></div>
+          <div class="hint" id="adv-prompt-state" aria-live="polite" style="margin-top:6px;"></div>
+        </details>
       </div>
 
       <div id="bulk-group-wrap" class="hidden">
@@ -581,7 +608,7 @@
         <div id="bulk-table"></div>
         <div class="qb-custom" id="bulk-resume-box">
           <div style="font-size:12px;font-weight:700;color:#92400E;">Resume questions</div>
-          <div class="hint" style="margin:4px 0 8px;">Tick the candidates you want, then click the button: each ticked candidate with a resume gets 2 extra questions that test basics from their resume and any claim that looks exaggerated. Candidates you don&rsquo;t tick are not touched. Use &ldquo;+ Resume&rdquo; on a row to attach a resume to one candidate. The resume text is sent to the AI provider (Gemini or OpenAI) and saved with the candidate&rsquo;s session.</div>
+          <div class="hint" id="bulk-resume-hint" style="margin:4px 0 8px;">Tick the candidates you want, then click the button: each ticked candidate with a resume gets 2 extra questions that test basics from their resume and any claim that looks exaggerated. Candidates you don&rsquo;t tick are not touched. Use &ldquo;+ Resume&rdquo; on a row to attach a resume to one candidate. The resume text is sent to the AI provider (Gemini or OpenAI) and saved with the candidate&rsquo;s session.</div>
           <div class="row"><button id="bulk-resume-btn" onclick="bulkResumeQuestions()">Get resume questions for ticked candidates</button></div>
           <div class="hint" id="bulk-resume-status" aria-live="polite" style="margin-top:6px;"></div>
         </div>
@@ -1988,6 +2015,8 @@ function buildEmail() {
 // BULK INVITATIONS
 // =========================================================
 let bulk = { rows: [], bank: [], created: false, slug: "" };
+// Advanced roles tab state (the tab's code is further down). While ADV.on is false, nothing in Normal mode changes.
+var ADV = { on: false, rs: 4, tc: 5, cf: 1, shared: false, prompt: "", warned: false, orig: null };
 
 function setMode(mode) {
   const bulkOn = mode === "bulk";
@@ -2053,13 +2082,14 @@ function bulkGroup() { return document.getElementById("bulk-group").value || "";
 function bulkRoll() {
   const g = bulkGroup();
   const ok = function (q) { return !g || !q.group || q.group === g; };
-  const cf = shuffled(bulk.bank.filter(function (q) { return q.category === CAT_CF && ok(q); })).slice(0, 3);
-  const tc = shuffled(bulk.bank.filter(function (q) { return q.category === CAT_TC && ok(q); })).slice(0, 3);
+  const cf = shuffled(bulk.bank.filter(function (q) { return q.category === CAT_CF && ok(q); })).slice(0, ADV.on ? ADV.cf : 3);
+  const tc = shuffled(bulk.bank.filter(function (q) { return q.category === CAT_TC && ok(q); })).slice(0, ADV.on ? ADV.tc : 3);
   return cf.concat(tc).map(function (q) { return { category: q.category, text: q.question }; });
 }
 
 async function bulkPrepare() {
   bulkError("");
+  if (ADV.on && !advRead()) return;
   const slug = document.getElementById("role-select").value;
   const role = ROLES[slug];
   const recEmail = document.getElementById("rec-email").value.trim();
@@ -2095,6 +2125,7 @@ async function bulkPrepare() {
   bulk.slug = slug; bulk.created = false; bulk.fixed = !!fixedQs; bulk.fixedQs = fixedQs;
   bulk.rows = parsed.people.map(function (p) { return { name: p.name, email: p.email, resume: RESUME_MAP[resumeKey(p.email, p.name)] || RESUME_MAP[resumeKey("", p.name)] || "", resumeFile: RESUME_FILES[resumeKey(p.email, p.name)] || RESUME_FILES[resumeKey("", p.name)] || null, questions: fixedQs ? fixedCopy(fixedQs) : bulkRoll(), id: "", pass: "", open: false }; });
   bulk.skipped = parsed.skipped;
+  advAfterPrepare();
   document.getElementById("bulk-export").classList.add("hidden");
   document.getElementById("bulk-review").classList.remove("hidden");
   document.getElementById("bulk-create-btn").disabled = false;
@@ -2104,6 +2135,7 @@ async function bulkPrepare() {
 
 function bulkRerollAll() {
   if (bulk.created || bulk.fixed) return;
+  if (bulk.advShared) { bulk.sharedQs = bulkRoll(); advNoteCompute(); }
   bulk.rows.forEach(function (r) { r.questions = rollKeep(r); });
   renderBulkTable();
 }
@@ -2121,7 +2153,7 @@ function renderBulkTable() {
   document.getElementById("bulk-reroll-all").style.display = (bulk.created || bulk.fixed) ? "none" : "";
   document.getElementById("bulk-fixed-note").classList.toggle("hidden", !bulk.fixed);
   const sum = document.getElementById("bulk-summary");
-  sum.textContent = bulk.rows.length + " candidate(s). " + jdLinkNote() +
+  sum.textContent = bulk.rows.length + " candidate(s). " + jdLinkNote() + (bulk.advNote ? " " + bulk.advNote : "") +
     (bulk.skipped && bulk.skipped.length ? " Skipped " + bulk.skipped.length + ": " + bulk.skipped.slice(0, 5).join("; ") + (bulk.skipped.length > 5 ? "..." : "") : "");
   const tbl = document.createElement("table");
   tbl.className = "bulk-tbl";
@@ -2140,7 +2172,7 @@ function renderBulkTable() {
     act.appendChild(view);
     if (r.resume || !bulk.created) {
       const rb = document.createElement("button"); rb.className = "small"; rb.textContent = r.resume ? "Resume \u2713" : "+ Resume";
-      rb.title = r.resume ? "Open this candidate's resume in a side panel" : "Attach this candidate's resume and get 2 personal questions from it";
+      rb.title = r.resume ? "Open this candidate's resume in a side panel" : "Attach this candidate's resume and get " + rsN() + " personal questions from it";
       rb.onclick = function () { if (r.resume) resumeDrawerOpen(i); else resumeAttach(i); };
       act.appendChild(rb);
     }
@@ -2157,7 +2189,7 @@ function renderBulkTable() {
       re.onclick = function () { r.questions = rollKeep(r); renderBulkTable(); };
       const rm = document.createElement("button"); rm.className = "small rmb"; rm.textContent = "Remove";
       rm.onclick = function () { bulk.rows.splice(i, 1); if (!bulk.rows.length) document.getElementById("bulk-review").classList.add("hidden"); renderBulkTable(); };
-      act.appendChild(re); act.appendChild(rm);
+      if (!bulk.advShared) act.appendChild(re); act.appendChild(rm);
     } else {
       const cp = document.createElement("button"); cp.className = "small"; cp.textContent = "Copy email";
       cp.onclick = function () { copyPlain(bulkEmailFor(r).text, cp); };
@@ -2165,7 +2197,7 @@ function renderBulkTable() {
       const ad2 = document.createElement("button"); ad2.className = "small"; ad2.textContent = "+ Add"; ad2.title = "Add questions from the library or write your own for this candidate";
       ad2.onclick = function () { bulkOpenLibrary(i); };
       act.appendChild(ad2);
-      if (!bulk.fixed) { const re2 = document.createElement("button"); re2.className = "small"; re2.textContent = "Re-roll"; re2.onclick = function () { r.questions = rollKeep(r); r.dirty = true; renderBulkTable(); }; act.appendChild(re2); }
+      if (!bulk.fixed && !bulk.advShared) { const re2 = document.createElement("button"); re2.className = "small"; re2.textContent = "Re-roll"; re2.onclick = function () { r.questions = rollKeep(r); r.dirty = true; renderBulkTable(); }; act.appendChild(re2); }
       const sv = document.createElement("button"); sv.className = "small"; sv.textContent = "Save questions"; sv.disabled = !r.dirty;
       sv.title = "Saves the changed questions. The candidate gets the new set, as long as they have not completed the interview.";
       sv.onclick = function () { saveRowQuestions(i, sv); };
@@ -2196,7 +2228,7 @@ function renderBulkTable() {
   const sa = document.getElementById("bulk-selall");
   if (sa) { sa.checked = bulk.rows.length > 0 && bulk.rows.every(function (r) { return r.sel; }); sa.onchange = function () { bulk.rows.forEach(function (r) { r.sel = sa.checked; }); renderBulkTable(); }; }
   document.getElementById("bulk-add-box").style.display = (bulk.created || bulk.fixed) ? "none" : "";
-  document.getElementById("bulk-resume-box").style.display = bulk.created ? "none" : "";
+  document.getElementById("bulk-resume-box").style.display = (bulk.created || (ADV.on && ADV.rs === 0)) ? "none" : "";
 }
 
 function copyPlain(text, btn) {
@@ -2210,6 +2242,7 @@ async function bulkCreate() {
   const role = ROLES[bulk.slug];
   const empty = bulk.rows.find(function (r) { return r.questions.some(function (q) { return !q.text.trim(); }); });
   if (empty) { bulkError("A question for " + empty.name + " is empty. Fill it in or re-roll."); return; }
+  if (ADV.on && !advCheckBeforeCreate()) return;
   const btn = document.getElementById("bulk-create-btn");
   btn.disabled = true; btn.textContent = "Creating...";
   try {
@@ -2217,7 +2250,7 @@ async function bulkCreate() {
       action: "createQBSessionsBulk", key: recruiterKey(), role: bulk.slug, roleLabel: role.label, passPrefix: passPrefixFor(bulk.slug),
       recruiterEmail: document.getElementById("rec-email").value.trim(),
       jd: currentJdInfo().text,
-      mode: bulk.fixed ? "fixed" : "random", link: roleLink(bulk.slug),
+      mode: (bulk.fixed || bulk.advShared) ? "fixed" : "random", advanced: !!ADV.on, link: roleLink(bulk.slug),
       candidates: bulk.rows.map(function (r) { return { name: r.name, email: r.email, resume: r.resume || "", resumeQs: r.questions.filter(function (q) { return q.resume; }).length, questions: r.questions.map(function (q) { return q.text.trim(); }) }; })
     });
     (data.results || []).forEach(function (res) { const r = bulk.rows[res.index]; if (r) { r.id = res.sessionId; r.pass = res.passcode; } });
@@ -3311,8 +3344,126 @@ async function bulkConfirm() { // called from confirmSelection()
 }
 
 
+/* ---------- Advanced roles tab ---------- */
+// Experienced-level interviews: choose how many questions come from the resume (written by AI),
+// the technical bank and the cultural-fit bank (0 to 10 each). Normal mode is untouched: every
+// change elsewhere in this file only acts when ADV.on is true.
+const ADV_RULES = "You are preparing interview questions for an EXPERIENCED professional who is being screened by voice for the role named below.\nBase every question on the candidate's resume and make it very relevant to the job description.\n1. Ask about what the resume stresses most: the technologies, skills and projects that are mentioned repeatedly or described in the most detail. Each question must point at something specific that is written in the resume.\n2. Mix two kinds of question: (a) basic, fundamental questions about those core technologies, the ideas an experienced person should be able to explain clearly (how it works, why it is used, trade-offs, when to choose it); and (b) questions about their own projects (their role, a decision they made, a problem they solved, what they would do differently).\n3. Put the weight on technical depth and on how clearly the candidate can explain things. Do not ask about culture, personality or motivation.\n4. Do not ask about obsolete or long-dormant technologies, tools or projects. Skip anything the resume places more than about 10 years ago, and any legacy tool that is no longer in use, unless the job description specifically asks for it. Focus on recent work and technologies still in use today.\n5. Pitch each question at an experienced person: not trivia and not a textbook definition to recite, but not so hard that it needs a whiteboard. Each must be answerable aloud in 1 to 2 minutes.\n6. Begin every question with the exact words \"As mentioned in your resume,\" and then ask one clear, spoken-style question of under 45 words. Be polite and neutral, never accusatory.\n7. The questions must be different from each other and cover different parts of the resume.\n";
+
+function advNum(id) { const v = parseInt(document.getElementById(id).value, 10); return isFinite(v) ? Math.max(0, Math.min(10, v)) : 0; }
+function advReadQuiet() {
+  ADV.rs = advNum("adv-rs"); ADV.tc = advNum("adv-tc"); ADV.cf = advNum("adv-cf");
+  ADV.shared = !!document.getElementById("adv-shared").checked;
+  ADV.prompt = document.getElementById("adv-prompt").value.trim();
+  ADV.warned = false;
+}
+function advSave() { try { localStorage.setItem("qbAdv", JSON.stringify({ rs: ADV.rs, tc: ADV.tc, cf: ADV.cf, shared: ADV.shared, prompt: ADV.prompt })); } catch (e) {} }
+function advLoad() {
+  try {
+    const s = JSON.parse(localStorage.getItem("qbAdv") || "null"); if (!s) return;
+    ["rs", "tc", "cf"].forEach(function (k) { if (typeof s[k] === "number") document.getElementById("adv-" + k).value = Math.max(0, Math.min(10, Math.round(s[k]))); });
+    document.getElementById("adv-shared").checked = !!s.shared;
+    document.getElementById("adv-prompt").value = String(s.prompt || "");
+  } catch (e) {}
+  advReadQuiet();
+}
+function advRead() {
+  advReadQuiet(); advSave(); advSync();
+  if (ADV.rs + ADV.tc + ADV.cf === 0) { bulkError("Choose at least one question: set a number above 0 for resume, technical or cultural fit."); return false; }
+  return true;
+}
+function rsN() { return ADV.on ? ADV.rs : 2; }
+
+function advSync() {
+  const g = function (id) { return document.getElementById(id); };
+  if (!ADV.orig) ADV.orig = { intro: g("qb-intro").textContent, bulkIntro: g("bulk-intro").textContent, hint: g("bulk-resume-hint").textContent, btn: g("bulk-resume-btn").textContent };
+  const total = ADV.rs + ADV.tc + ADV.cf;
+  g("adv-total").textContent = "Each candidate gets " + total + " question" + (total === 1 ? "" : "s") + " (" + ADV.rs + " from the resume, " + ADV.tc + " technical, " + ADV.cf + " cultural fit)" +
+    (total ? ", roughly " + (total * 2) + " minutes at about 2 minutes per question." : ".") + (total > 15 ? " That is a long interview." : "");
+  g("adv-prompt-state").textContent = ADV.prompt ? "Using YOUR prompt for the resume questions (the built-in rules are not used)." : "Using the built-in rules for the resume questions.";
+  if (ADV.on) {
+    g("qb-intro").textContent = "Pick the job, add candidates, and choose how many questions each gets from their resume (written by AI), the technical bank and cultural fit. Everything else works as in Normal mode.";
+    g("bulk-intro").textContent = "One candidate or many, same role. Each gets their own ID, password and a personal set built from the numbers you chose above.";
+    g("bulk-resume-hint").textContent = "Tick the candidates you want, then click the button: each ticked candidate with a resume gets " + ADV.rs + " personal question" + (ADV.rs === 1 ? "" : "s") +
+      ", written by the AI " + (ADV.prompt ? "from your prompt" : "using the built-in rules (relevant to the job, based on what the resume stresses most, fundamentals and projects, nothing obsolete)") +
+      ". Candidates you don\u2019t tick are not touched. Use \u201c+ Resume\u201d on a row to attach a resume to one candidate. The resume text and job description are sent to the AI provider (Gemini or OpenAI) and the resume is saved with the candidate\u2019s session.";
+    g("bulk-resume-btn").textContent = "Get " + ADV.rs + " resume question" + (ADV.rs === 1 ? "" : "s") + " for ticked candidates";
+  } else {
+    g("qb-intro").textContent = ADV.orig.intro; g("bulk-intro").textContent = ADV.orig.bulkIntro;
+    g("bulk-resume-hint").textContent = ADV.orig.hint; g("bulk-resume-btn").textContent = ADV.orig.btn;
+  }
+}
+function advSetLevel(on) {
+  const g = function (id) { return document.getElementById(id); };
+  on = !!on; if (on === ADV.on) return;
+  if (on) advReadQuiet();
+  ADV.on = on;
+  g("tab-normal").classList.toggle("active", !on); g("tab-adv").classList.toggle("active", on);
+  g("adv-box").classList.toggle("hidden", !on); g("bulk-qmode-box").classList.toggle("hidden", on);
+  if (!bulk.created) {                      // a batch that is only prepared (no IDs yet) belongs to one tab: start clean
+    bulk.rows = []; bulk.advShared = false; bulk.sharedQs = null; bulk.advNote = "";
+    g("bulk-review").classList.add("hidden"); bulkError("");
+  }
+  advSync();
+}
+function advUseRules() {
+  const ta = document.getElementById("adv-prompt");
+  if (ta.value.trim() && !window.confirm("Replace what is in the prompt box with the built-in rules?")) return;
+  ta.value = ADV_RULES.trim(); advReadQuiet(); advSave(); advSync();
+}
+function advClearPrompt() { document.getElementById("adv-prompt").value = ""; advReadQuiet(); advSave(); advSync(); }
+function advOnInput() { advReadQuiet(); advSave(); advSync(); }
+
+function advNoteCompute() {
+  const g = bulkGroup(), ok = function (q) { return !g || !q.group || q.group === g; };
+  const cfAv = bulk.bank.filter(function (q) { return q.category === CAT_CF && ok(q); }).length;
+  const tcAv = bulk.bank.filter(function (q) { return q.category === CAT_TC && ok(q); }).length;
+  const notes = [];
+  if (cfAv < ADV.cf) notes.push("Only " + cfAv + " Cultural Fit question" + (cfAv === 1 ? " is" : "s are") + " in the bank for this role (you chose " + ADV.cf + "), so each candidate gets " + cfAv + ".");
+  if (tcAv < ADV.tc) notes.push("Only " + tcAv + " Technical question" + (tcAv === 1 ? " is" : "s are") + " available" + (g ? " for the group \u201c" + g + "\u201d" : "") + " (you chose " + ADV.tc + "), so each candidate gets " + tcAv + ".");
+  bulk.advNote = notes.join(" ");
+}
+// Called by bulkPrepare once the candidate rows exist.
+function advAfterPrepare() {
+  bulk.advShared = false; bulk.sharedQs = null; bulk.advNote = "";
+  if (!ADV.on) return;
+  advNoteCompute();
+  if (ADV.shared) {
+    bulk.advShared = true; bulk.sharedQs = bulkRoll();
+    bulk.rows.forEach(function (r) { r.questions = bulk.sharedQs.map(function (q) { return { category: q.category, text: q.text }; }); });
+  }
+}
+// Before creating IDs: warn once if some candidates have fewer resume questions than chosen.
+function advCheckBeforeCreate() {
+  if (ADV.rs <= 0) return true;
+  if (ADV.warned) { ADV.warned = false; return true; }
+  const short = bulk.rows.filter(function (r) { return r.questions.filter(function (q) { return q.resume; }).length < ADV.rs; });
+  if (!short.length) return true;
+  ADV.warned = true;
+  bulkError(short.length + " candidate(s) have fewer than " + ADV.rs + " resume question" + (ADV.rs === 1 ? "" : "s") + ": " +
+    short.slice(0, 6).map(function (r) { return r.name; }).join(", ") + (short.length > 6 ? "..." : "") +
+    ". Attach their resumes and use \u201cGet resume questions\u201d first, or click \u201cCreate IDs & passwords\u201d again to continue without them.");
+  return false;
+}
+async function advResumeAsk(r, count, isResumeQ) {
+  const n = count === 1 ? 1 : ADV.rs;
+  if (n < 1) return [];
+  let d;
+  try {
+    d = await api({ action: "generateResumeQuestionsAdv", key: recruiterKey(), resume: r.resume, roleLabel: ROLES[bulk.slug].label,
+      jd: currentJdInfo().text, count: n, customPrompt: ADV.prompt,
+      existing: r.questions.filter(function (q) { return !isResumeQ(q); }).map(function (q) { return q.text; }) });
+  } catch (e) {
+    if (/unhandled endpoint action/i.test(e.message)) throw new Error("The Advanced roles add-on is not installed in your Apps Script yet (add the file Advanced.gs, then deploy a new version).");
+    throw e;
+  }
+  return d.questions || [];
+}
+document.addEventListener("DOMContentLoaded", function () { try { advLoad(); advSync(); } catch (e) {} });
+
+
 /* ---------- fixed question set per job ---------- */
-function bulkMode() { const r = document.querySelector('input[name="bulk-qmode"]:checked'); return r ? r.value : "random"; }
+function bulkMode() { if (ADV.on) return "random"; const r = document.querySelector('input[name="bulk-qmode"]:checked'); return r ? r.value : "random"; }
 function fixedCopy(list) { return list.map(function (q) { return { category: q.category === CAT_CF ? CAT_CF : CAT_TC, text: q.question, fixed: true }; }); }
 async function fixedLoad(slug) {
   const d = await api({ action: "getFixedSet", role: slug, key: recruiterKey() });
@@ -3360,6 +3511,10 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 
 function rollKeep(r) {
+  if (bulk.advShared && bulk.sharedQs) {
+    var keepA = r.questions.filter(function (q) { return q.custom; }), textsA = keepA.map(function (q) { return q.text.trim().toLowerCase(); });
+    return bulk.sharedQs.filter(function (q) { return textsA.indexOf(q.text.trim().toLowerCase()) === -1; }).map(function (q) { return { category: q.category, text: q.text }; }).concat(keepA);
+  }
   if (bulk.fixed && bulk.fixedQs) return fixedCopy(bulk.fixedQs).concat(r.questions.filter(function (q) { return q.resume; }));
   var keep = r.questions.filter(function (q) { return q.custom; });
   var texts = keep.map(function (q) { return q.text.trim().toLowerCase(); });
@@ -3424,6 +3579,7 @@ async function resumeImport(inp) {
 }
 
 async function resumeAsk(r, count, isResumeQ) {
+  if (ADV.on) return advResumeAsk(r, count, isResumeQ);
   const d = await api({ action: "generateResumeQuestions", key: recruiterKey(), resume: r.resume, roleLabel: ROLES[bulk.slug].label,
     jd: currentJdInfo().text, count: count,
     existing: r.questions.filter(function (q) { return !isResumeQ(q); }).map(function (q) { return q.text; }) });
@@ -3463,8 +3619,10 @@ function resumeAttach(i) {
     resumeStatus("Reading " + f.name + "...");
     try {
       r.resume = await readResumeFile(f); r.resumeFile = f; r.fileSaved = false;
-      setResumeQs(r, await resumeAsk(r, 2, function (q) { return q.resume; }));
-      r.open = true; renderBulkTable(); resumeStatus("Added 2 resume questions for " + r.name + ".");
+      const got = await resumeAsk(r, 2, function (q) { return q.resume; });
+      setResumeQs(r, got);
+      r.open = true; renderBulkTable();
+      resumeStatus(ADV.on && !got.length ? "Resume attached for " + r.name + ". You chose 0 resume questions, so none were written." : "Added " + got.length + " resume question" + (got.length === 1 ? "" : "s") + " for " + r.name + ".");
     } catch (e) { renderBulkTable(); resumeStatus(e.message); }
   };
   inp.click();
