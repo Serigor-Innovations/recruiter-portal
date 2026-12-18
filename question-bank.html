@@ -580,6 +580,13 @@
         <div class="row"><button class="secondary" onclick="fixedOpenEditor()">Edit fixed question set</button></div>
         <div class="hint" id="fixed-status" style="margin-top:6px;"></div>
       </div>
+      <div class="qb-custom" id="set-box" style="margin-top:12px;">
+        <div style="font-size:12px;font-weight:700;color:#1D4ED8;">My saved question sets for this role</div>
+        <div class="hint" style="margin:4px 0 8px;">Write a full set once (questions and their follow-ups), save it under a name and use it again and again, in Normal and Advanced. Every question you save is also added to this role&rsquo;s Question Bank.</div>
+        <select id="set-sel" onchange="setOnPick()"><option value="">Don&rsquo;t use a saved set (use the options above)</option></select>
+        <div class="jd-tools"><button type="button" class="secondary" onclick="setNew()">+ New set</button><button type="button" class="secondary" id="set-edit" onclick="setEdit()" disabled>Edit</button><button type="button" class="secondary" id="set-del" onclick="setDelete()" disabled>Delete</button></div>
+        <div class="hint" id="set-status" aria-live="polite" style="margin-top:6px;"></div>
+      </div>
 
       <div class="qb-custom hidden" id="adv-box" style="margin-top:12px;">
         <div style="font-size:12px;font-weight:700;color:#1D4ED8;">Advanced roles: questions for each candidate</div>
@@ -1415,7 +1422,7 @@ async function openBank() {
     }
     qbPending = { slug: slug, name: name, candEmail: candEmail, recEmail: recEmail,
                   jd: (document.getElementById("jd-text").value || "").trim(), resume: "" };
-    qbSelected = [];
+    qbSelected = []; setPreselect();
     document.getElementById("qb-title").textContent = "Question Bank — " + role.label;
     document.getElementById("qb-search").value = "";
     document.getElementById("qb-overlay").classList.add("open");
@@ -1557,7 +1564,7 @@ function startBankEdit(q, card) {
       renderSelected();
     } catch (err) { save.disabled = false; save.textContent = "Save"; showBankMsg("Could not save: " + err.message); }
   };
-  const bw = document.createElement("div"); bw.className = "qtext fu-wrap"; bw.appendChild(ta); card.appendChild(bw); fuAttach(q, ta, "question", bw, false);
+  const bw = document.createElement("div"); bw.className = "qtext fu-wrap"; bw.appendChild(ta); card.appendChild(bw); fuAttach(q, ta, "question", bw, false, true);
   card.appendChild(save); card.appendChild(cancel);
   autosize(ta); ta.addEventListener("input", function () { autosize(ta); });
   ta.focus();
@@ -2175,6 +2182,9 @@ async function bulkPrepare() {
     try { fixedQs = await fixedLoad(slug); } catch (err) { bulkError("Could not load the fixed question set: " + err.message); return; }
     if (!fixedQs) { bulkError("There is no fixed question set for " + role.label + " yet. Click \u201cEdit fixed question set\u201d to create it, or switch to random sets."); return; }
   }
+  const pickedSet = setPicked();
+  if (pickedSet) fixedQs = pickedSet.questions.map(function (q) { return { category: q.category, question: q.question }; });
+  setBatchNote(pickedSet);
   bulk.slug = slug; bulk.created = false; bulk.fixed = !!fixedQs; bulk.fixedQs = fixedQs;
   bulk.rows = parsed.people.map(function (p) { return { name: p.name, email: p.email, resume: RESUME_MAP[resumeKey(p.email, p.name)] || RESUME_MAP[resumeKey("", p.name)] || "", resumeFile: RESUME_FILES[resumeKey(p.email, p.name)] || RESUME_FILES[resumeKey("", p.name)] || null, questions: fixedQs ? fixedCopy(fixedQs) : bulkRoll(), id: "", pass: "", open: false }; });
   bulk.skipped = parsed.skipped;
@@ -3495,7 +3505,7 @@ function advNoteCompute() {
 // Called by bulkPrepare once the candidate rows exist.
 function advAfterPrepare() {
   bulk.advShared = false; bulk.sharedQs = null; bulk.advNote = "";
-  if (!ADV.on) return;
+  if (!ADV.on || bulk.fixed) return;   // a saved set already gives everyone the same questions
   advNoteCompute();
   if (ADV.shared) {
     bulk.advShared = true; bulk.sharedQs = bulkRoll();
@@ -4213,7 +4223,7 @@ function fuCondBuild(k, kw) {
 function fuEl(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
 
 // Puts the follow-up editor under a question's textarea. The textarea then holds only the question itself.
-function fuAttach(q, ta, key, host, ro) {
+function fuAttach(q, ta, key, host, ro, author) {
   var list = fuParse(q[key] || "").fu, p0 = fuParse(q[key] || "");
   ta.value = p0.main;
   var box = fuEl("div", "fu-box"); host.appendChild(box);
@@ -4224,11 +4234,12 @@ function fuAttach(q, ta, key, host, ro) {
   var warnEl = null;
   function warn() { if (warnEl) warnEl.textContent = full().length > 950 ? "Too long (" + full().length + " of 1000 characters): shorten the question or its follow-ups." : ""; }
   function render() {
-    box.innerHTML = ""; box.classList.toggle("fu-off", !FU.batchOn && list.length > 0);
+    var offNow = !FU.batchOn && !author;
+    box.innerHTML = ""; box.classList.toggle("fu-off", offNow && list.length > 0);
     if (!list.length && ro) return;
     var head = fuEl("div", "fu-head");
     head.appendChild(fuEl("span", "fu-title", "\u21b3 Follow-ups" + (list.length ? " (" + list.length + ")" : "")));
-    if (list.length && !FU.batchOn) head.appendChild(fuEl("span", "fu-note", "switched off, so these will not be asked"));
+    if (list.length && offNow) head.appendChild(fuEl("span", "fu-note", "switched off, so these will not be asked"));
     box.appendChild(head);
     list.forEach(function (f, i) {
       var row = fuEl("div", "fu-row"), ct = fuCondType(f.c);
@@ -4296,6 +4307,140 @@ document.addEventListener("DOMContentLoaded", function () {
   if (rs) rs.addEventListener("change", function () { if (FU.loaded) { FU.batchOn = fuRoleDefault(); fuUi(true); } else fuEnsure(); });
   setInterval(function () { if (!FU.loaded && !FU.loading) fuEnsure(); }, 2000);
 });
+
+/* ---------- saved question sets (per job role) ----------
+   Write a full set once (questions + follow-ups), save it under a name, pick it for later batches.
+   Every question is also added to the role's Question Bank. */
+var SETS = { list: [], role: "", busy: false };
+function setRoleSlug() { var e = document.getElementById("role-select"); return e ? e.value : ""; }
+function setPicked() {
+  var e = document.getElementById("set-sel"); if (!e || !e.value) return null;
+  return SETS.list.filter(function (s) { return s.name === e.value; })[0] || null;
+}
+function setDescribe(s) {
+  if (!s) return "";
+  var cf = s.questions.filter(function (q) { return q.category === CAT_CF; }).length, fu = 0;
+  s.questions.forEach(function (q) { fu += fuCount(q.question); });
+  return s.questions.length + " question" + (s.questions.length === 1 ? "" : "s") + " (" + cf + " cultural fit, " + (s.questions.length - cf) + " technical), " + fu + " follow-up" + (fu === 1 ? "" : "s") + ".";
+}
+function setRenderSel(keep) {
+  var sel = document.getElementById("set-sel"); if (!sel) return;
+  sel.innerHTML = "";
+  var o0 = document.createElement("option"); o0.value = ""; o0.textContent = "Don\u2019t use a saved set (use the options above)"; sel.appendChild(o0);
+  SETS.list.forEach(function (s) { var o = document.createElement("option"); o.value = s.name; o.textContent = s.name + " (" + s.questions.length + " questions)"; sel.appendChild(o); });
+  sel.value = SETS.list.some(function (s) { return s.name === keep; }) ? keep : "";
+  setOnPick();
+}
+function setOnPick() {
+  var s = setPicked(), st = document.getElementById("set-status");
+  document.getElementById("set-edit").disabled = !s; document.getElementById("set-del").disabled = !s;
+  if (st) st.textContent = s ? "Every candidate in the batch gets exactly this set, in this order: " + setDescribe(s) + (s.questions.some(function (q) { return fuCount(q.question); }) ? " Follow-ups are asked only if switched on." : "") : (SETS.list.length ? "" : "No saved set for this role yet. Click \u201c+ New set\u201d to write one.");
+}
+async function setLoad(keep) {
+  var slug = setRoleSlug(), k; try { k = recruiterKey(); } catch (e) { k = ""; }
+  if (!slug || !k || SETS.busy) return;
+  SETS.busy = true;
+  try { var d = await api({ action: "listQuestionSets", role: slug, key: k }); SETS.list = (d && d.sets) || []; SETS.role = slug; setRenderSel(keep || ""); }
+  catch (e) { var st = document.getElementById("set-status"); if (st) st.textContent = ""; SETS.role = slug; }
+  SETS.busy = false;
+}
+document.addEventListener("DOMContentLoaded", function () {
+  setInterval(function () { if (!SETS.busy && setRoleSlug() && SETS.role !== setRoleSlug()) setLoad(""); }, 1500);
+});
+
+// the editor window
+function setOpenEditor(existing) {
+  var slug = setRoleSlug(), role = ROLES[slug];
+  if (!role) { alert("Please choose a job role first."); return; }
+  var card = adqOpen(existing ? "Edit saved set" : "New question set", "For " + role.label + ". Write the questions in the order they are asked and add their follow-ups. Every question is also added to this role\u2019s Question Bank.");
+  card.style.width = "720px";
+  var oldName = existing ? existing.name : "";
+  var nameLab = adqEl("label", { text: "Set name", style: "font-size:13px;font-weight:600;display:block;margin-top:4px;" }, card);
+  var nameIn = adqEl("input", { type: "text", maxLength: 60, placeholder: "e.g. Senior engineer round 1" }, card); nameIn.value = oldName;
+  var qs = existing ? existing.questions.map(function (q) { return { category: q.category, text: q.question }; }) : [{ category: CAT_TC, text: "" }];
+  var listEl = adqEl("div", { style: "margin-top:10px;" }, card);
+  function draw() {
+    listEl.innerHTML = "";
+    qs.forEach(function (q, i) {
+      var box = adqEl("div", { style: "border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;margin-bottom:8px;background:#F8FAFC;" }, listEl);
+      var top = adqEl("div", { style: "display:flex;gap:6px;align-items:center;margin-bottom:4px;" }, box);
+      adqEl("span", { text: (i + 1) + ".", style: "font-weight:700;color:#475569;min-width:22px;" }, top);
+      var cat = adqEl("select", { style: "width:auto;margin:0;padding:4px 6px;font-size:12px;" }, top);
+      [[CAT_TC, "Technical"], [CAT_CF, "Cultural fit"]].forEach(function (c) { var o = adqEl("option", { value: c[0], text: c[1] }, cat); if (q.category === c[0]) o.selected = true; });
+      cat.onchange = function () { q.category = cat.value; };
+      adqEl("span", { style: "flex:1;" }, top);
+      var btn = function (t, title, fn, dis) { var b = adqEl("button", { type: "button", text: t, title: title, style: "width:auto;margin:0;padding:2px 8px;font-size:12px;" + (t === "\u2715" ? "background:#FEE2E2;color:#B91C1C;" : "background:#E2E8F0;color:#334155;") }, top); b.disabled = !!dis; b.onclick = fn; };
+      btn("\u25b2", "Move up", function () { var t = qs[i]; qs[i] = qs[i - 1]; qs[i - 1] = t; draw(); }, i === 0);
+      btn("\u25bc", "Move down", function () { var t = qs[i]; qs[i] = qs[i + 1]; qs[i + 1] = t; draw(); }, i === qs.length - 1);
+      btn("\u2715", "Remove this question", function () { qs.splice(i, 1); draw(); }, qs.length === 1);
+      var wrap = adqEl("div", { class: "fu-wrap" }, box);
+      var ta = adqEl("textarea", { placeholder: "Question to ask", style: "min-height:52px;" }, wrap);
+      ta.value = q.text;
+      ta.addEventListener("input", function () { q.text = ta.value; autosize(ta); });
+      fuAttach(q, ta, "text", wrap, false, true);
+      setTimeout(function () { autosize(ta); }, 0);
+    });
+  }
+  draw();
+  var adds = adqEl("div", { style: "display:flex;gap:8px;margin:4px 0 6px;" }, card);
+  [[CAT_TC, "+ Technical question"], [CAT_CF, "+ Cultural fit question"]].forEach(function (c) {
+    var b = adqEl("button", { type: "button", text: c[1], class: "secondary", style: "width:auto;margin:0;padding:6px 12px;font-size:13px;" }, adds);
+    b.onclick = function () { if (qs.length >= 30) { adqSetErr("A set can have at most 30 questions."); return; } qs.push({ category: c[0], text: "" }); draw(); var all = listEl.querySelectorAll("textarea"); if (all.length) all[all.length - 1].focus(); };
+  });
+  adqErr(card);
+  var foot = adqEl("div", { class: "adq-foot" }, card);
+  var cancel = adqEl("button", { type: "button", text: "Cancel", class: "secondary" }, foot); cancel.onclick = adqClose;
+  var save = adqEl("button", { type: "button", text: "Save set" }, foot);
+  save.onclick = async function () {
+    var name = nameIn.value.replace(/\s+/g, " ").trim();
+    if (!name) { adqSetErr("Give the set a name."); nameIn.focus(); return; }
+    // q.text holds the full text (question + follow-ups) because fuAttach keeps it in sync
+    var items = qs.map(function (q) { return { category: q.category === CAT_CF ? CAT_CF : CAT_TC, question: String(q.text || "").trim() }; });
+    if (items.some(function (x) { return !x.question; })) { adqSetErr("One of the questions is empty. Fill it in or remove it."); return; }
+    if (items.some(function (x) { return x.question.length > 1000; })) { adqSetErr("A question with its follow-ups is longer than 1000 characters. Shorten it."); return; }
+    var clash = SETS.list.some(function (s) { return s.name.toLowerCase() === name.toLowerCase() && s.name !== oldName; });
+    if (clash && !window.confirm("A set called \u201c" + name + "\u201d already exists for this role. Replace it?")) return;
+    save.disabled = true; save.textContent = "Saving...";
+    try {
+      await api({ action: "saveQuestionSet", key: recruiterKey(), role: slug, name: name, questions: items });
+      if (oldName && oldName !== name) { try { await api({ action: "deleteQuestionSet", key: recruiterKey(), role: slug, name: oldName }); } catch (e) {} }
+      var g = ""; try { g = bulkGroup() || ""; } catch (e) {}
+      var rows = items.map(function (x) { return { role: slug, category: x.category, question: x.question, group: x.category === CAT_TC ? g : "" }; });
+      var added = 0, bankErr = "";
+      try { for (var i = 0; i < rows.length; i += 50) { var r = await api({ action: "addQuestionToBank", key: recruiterKey(), rows: rows.slice(i, i + 50) }); added += (r && r.added) || 0; } }
+      catch (e) { bankErr = " (Adding to the Question Bank failed: " + e.message + ")"; }
+      adqClose();
+      await setLoad(name);
+      var st = document.getElementById("set-status");
+      if (st) st.textContent = "Saved \u201c" + name + "\u201d (" + items.length + " questions). " + added + " new question" + (added === 1 ? "" : "s") + " added to the Question Bank" + (added < items.length ? " (" + (items.length - added) + " already there)" : "") + "." + bankErr;
+    } catch (e) { save.disabled = false; save.textContent = "Save set"; adqSetErr("Could not save: " + e.message); }
+  };
+  nameIn.focus();
+}
+function setNew() { setOpenEditor(null); }
+function setEdit() { var s = setPicked(); if (s) setOpenEditor(s); }
+async function setDelete() {
+  var s = setPicked(); if (!s) return;
+  if (!window.confirm("Delete the saved set \u201c" + s.name + "\u201d? Its questions stay in the Question Bank.")) return;
+  try { await api({ action: "deleteQuestionSet", key: recruiterKey(), role: setRoleSlug(), name: s.name }); await setLoad(""); var st = document.getElementById("set-status"); if (st) st.textContent = "Deleted \u201c" + s.name + "\u201d."; }
+  catch (e) { var st2 = document.getElementById("set-status"); if (st2) st2.textContent = "Could not delete: " + e.message; }
+}
+// single-candidate window: start from the picked set
+function setPreselect() {
+  var s = setPicked(); if (!s) return;
+  s.questions.forEach(function (fq, i) {
+    var cat = fq.category === CAT_CF ? CAT_CF : CAT_TC;
+    var hit = qbBank.filter(function (b) { return b.category === cat && b.question === fq.question && qbSelected.indexOf(b.id) === -1; })[0];
+    if (hit) { qbSelected.push(hit.id); return; }
+    var id = "ss" + i; qbBank.push({ id: id, category: cat, question: "", text: fq.question, save: false, custom: true, row: 0, group: "" }); qbSelected.push(id);
+  });
+}
+// batch note when a saved set is used
+function setBatchNote(s) {
+  var n = document.getElementById("bulk-fixed-note"); if (!n) return;
+  if (!n.dataset.orig) n.dataset.orig = n.innerHTML;
+  n.innerHTML = s ? "<b>Saved set \u201c" + String(s.name).replace(/[&<>]/g, "") + "\u201d:</b> every candidate in this batch gets these questions in this order. To change them, edit the set above." : n.dataset.orig;
+}
 
 /* ---------- fixed question set per job ---------- */
 function bulkMode() { if (ADV.on) return "random"; const r = document.querySelector('input[name="bulk-qmode"]:checked'); return r ? r.value : "random"; }
