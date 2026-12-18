@@ -2520,11 +2520,12 @@ function launchInterview() {
       const options = { videoBitsPerSecond: 250000, audioBitsPerSecond: 40000 };
       if (window.MediaRecorder && MediaRecorder.isTypeSupported("video/webm;codecs=vp8")) options.mimeType = "video/webm;codecs=vp8";
       mediaRecorder = new MediaRecorder(recMixStart(stream), options);
-      mediaRecorder.ondataavailable = function (e) { if (e.data.size > 0) recordedChunks.push(e.data); };
+      mediaRecorder.ondataavailable = function (e) { if (e.data.size > 0) { recordedChunks.push(e.data); try { DU.feed(e.data.size); } catch (er) {} } };
       mediaRecorder.onstop = function () { try { ScreenRec.stopRecording(); } catch (e) {} uploadVideoAssetToDrive(); };
       mediaRecorder.start(1000);
       interviewInProgress = true;
       try { ScreenRec.record(); } catch (e) {}
+      try { DU.start(); } catch (e) {}
 
       setupProctoring();
       setupVoiceDetection(stream);
@@ -2904,6 +2905,18 @@ async function uploadVideoAssetToDrive() {
   const endBtn = document.getElementById("end-interview-btn");
   endBtn.disabled = true;
   endBtn.textContent = "Submitting...";
+
+  try {
+    if (await DU.finish(statusEl)) {
+      var scrMsg0 = ""; try { scrMsg0 = await ScreenRec.uploadAll(statusEl); } catch (e) { scrMsg0 = ""; }
+      statusEl.textContent = "Recording submitted successfully. You may close this tab." + (scrMsg0 ? " " + scrMsg0 : "");
+      endBtn.textContent = "Interview Submitted \u2713";
+      interviewInProgress = false;
+      if (mediaStreamRef) mediaStreamRef.getTracks().forEach(function (t) { t.stop(); });
+      recMixStop();
+      return;
+    }
+  } catch (e) { /* fall through to the original upload below */ }
 
   const blob = new Blob(recordedChunks, { type: "video/webm" });
   const safeRole = String(roleParam).replace(/[^a-z0-9-]/gi, "");
@@ -4541,6 +4554,96 @@ Pace.provider(function () {
   if (typeof SV === "undefined" || !SV) return null;
   return !!(SV.agentOpen || (typeof recMix !== "undefined" && recMix && recMix.ctx && SV.next > recMix.ctx.currentTime + 0.05));
 });
+
+/* ---------- background video upload (direct to Drive while the interview runs) ---------- */
+var DU = (function () {
+  // The video is sent to Drive in ~3 MB pieces during the interview, so "End Interview" only has to
+  // send the last piece. If anything goes wrong at any point, DU gives up silently and the original
+  // upload at the end (uploadVideoAssetToDrive) runs exactly as before from the in-memory recording.
+  var S = { on: false, broken: false, fn: "", sent: 0, total: 0, busy: false, started: false };
+  var LOG = window.__duLog = [];
+  function log(m) { try { LOG.push(Date.now() + " " + m); if (LOG.length > 80) LOG.shift(); } catch (e) {} }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function post(o) {
+    return fetch(GOOGLE_SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(o) })
+      .then(function (r) { return r.text(); }).then(function (t) { return JSON.parse(t); });
+  }
+  function base(o) { o.sessionId = sessionData.id; o.filename = S.fn; return o; }
+
+  function start() {
+    try {
+      var safeRole = String(roleParam).replace(/[^a-z0-9-]/gi, "");
+      S.fn = "Interview_" + safeRole + "_" + sessionData.id + "_" + Date.now() + ".webm";
+      post(base({ action: "upStart" })).then(function (r) {
+        if (r && r.success) { S.on = true; log("started"); } else { S.broken = true; log("start refused: " + (r && r.error)); }
+      }).catch(function (e) { S.broken = true; log("start error: " + e); });
+    } catch (e) { S.broken = true; log("start exception: " + e); }
+  }
+
+  // Sends one aligned piece starting at S.sent. Returns true when it landed.
+  async function sendPiece() {
+    var blob = new Blob(recordedChunks), off = S.sent;
+    if (blob.size - off < CHUNK_SIZE_BYTES) return false;
+    var b64 = await blobToBase64(blob.slice(off, off + CHUNK_SIZE_BYTES));
+    for (var att = 0; att < 3; att++) {
+      try {
+        var r = await post(base({ action: "upChunk", offset: off, data: b64 }));
+        if (r && r.success && typeof r.received === "number" && r.received > off) { S.sent = r.received; return true; }
+        throw new Error((r && r.error) || "no progress");
+      } catch (e) {
+        log("piece failed at " + off + ": " + e);
+        await sleep(1200 * (att + 1));
+        try {                       // maybe it landed even though the reply was lost
+          var st = await post(base({ action: "upStatus" }));
+          if (st && st.success && st.received > off) { S.sent = st.received; return true; }
+        } catch (e2) {}
+      }
+    }
+    S.broken = true; log("giving up after 3 tries");
+    return false;
+  }
+
+  async function pump() {
+    if (S.busy) return;
+    S.busy = true;
+    try {
+      while (S.on && !S.broken && (S.total - S.sent) >= CHUNK_SIZE_BYTES) { if (!(await sendPiece())) break; }
+    } catch (e) { S.broken = true; log("pump error: " + e); }
+    S.busy = false;
+  }
+
+  function feed(size) {
+    S.total += size || 0;
+    if (S.on && !S.broken && !S.busy && (S.total - S.sent) >= CHUNK_SIZE_BYTES) pump();
+  }
+
+  // Called when the candidate ends the interview. true = the recording is fully saved in Drive.
+  async function finish(statusEl) {
+    if (S.broken || !S.fn) return false;
+    var tries = 0;
+    while (!S.on && !S.broken && tries++ < 40) await sleep(250);     // start still pending
+    if (!S.on || S.broken) return false;
+    try {
+      while (S.busy) await sleep(250);
+      S.busy = true;
+      var blob = new Blob(recordedChunks), size = blob.size;
+      if (statusEl) statusEl.textContent = "Uploading recording... Please don't close this tab.";
+      while (size - S.sent > CHUNK_SIZE_BYTES) { if (!(await sendPiece())) { S.busy = false; return false; } }
+      var b64 = size > S.sent ? await blobToBase64(blob.slice(S.sent)) : "";
+      for (var att = 0; att < 3; att++) {
+        try {
+          if (statusEl) statusEl.textContent = "Finalizing upload...";
+          var r = await post(base({ action: "upFinish", offset: S.sent, totalSize: size, data: b64, cheats: cheatingCounter + " tab/window switches flagged" }));
+          if (r && r.success) { log("finished " + size); S.busy = false; return true; }
+          throw new Error((r && r.error) || "finish refused");
+        } catch (e) { log("finish failed: " + e); await sleep(1500 * (att + 1)); }
+      }
+    } catch (e) { log("finish exception: " + e); }
+    S.broken = true; S.busy = false;
+    return false;
+  }
+  return { start: start, feed: feed, finish: finish, _s: S };
+})();
 
 /* ---------- fixed question set per job ---------- */
 function bulkMode() { if (ADV.on) return "random"; const r = document.querySelector('input[name="bulk-qmode"]:checked'); return r ? r.value : "random"; }
