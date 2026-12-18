@@ -715,11 +715,7 @@
     <input type="text" id="access-password" placeholder="Format: XX-XXX-123456" style="text-align:center; max-width:320px; font-size:16px; margin:20px 0;"><br>
     <label style="font-weight:400; display:flex; align-items:flex-start; gap:8px; max-width:400px; margin:16px auto; text-align:left; font-size:13px; color:#94A3B8;">
       <input type="checkbox" id="consent-checkbox" style="width:auto; margin-top:2px;">
-      I consent to this session recording my webcam, microphone and my entire computer screen (which I will be asked to share), and to automated checks of this session (where I look, how I speak: pace, pauses, voice pitch and tone, objects such as a phone in view, and browser activity such as typing or added extensions). Only scores and a timeline are kept from these automated checks, not images; the screen recording is saved together with the interview video. The results are shared with the hiring company, whose reviewers make the final decision. I also consent to a photo of me holding a government-issued photo ID card being taken before the interview and stored securely by the hiring company so a person can confirm my identity.Personal information from the ID will not be stored, its only to verify your identity. 
-    </label>
-    <label style="font-weight:400; display:flex; align-items:flex-start; gap:8px; max-width:400px; margin:16px auto; text-align:left; font-size:13px; color:#94A3B8;">
-      <input type="checkbox" id="consent-checkbox-2" style="width:auto; margin-top:2px;">
-      I confirm that I have read the email and that my answers to its questions are true: I can work from office (or I am willing to relocate).
+      I consent to this session recording my webcam and microphone, and to automated checks of this session (where I look, how I speak: pace, pauses, voice pitch and tone, objects such as a phone in view, and browser activity such as typing or added extensions). Only scores and a timeline are kept from these automated checks, not images. The results are shared with the hiring company, whose reviewers make the final decision. I also consent to a photo of me holding a government-issued photo ID card being taken before the interview and stored securely by the hiring company so a person can confirm my identity. No personal information is extracted or recorded from your ID card. The photo is used only for identity verification.
     </label>
     <button id="verify-btn" onclick="verifyAndProceed()" style="max-width:260px;">Verify Identity &amp; Continue</button>
     <div id="auth-error" class="error-box"></div>
@@ -741,28 +737,27 @@
     <div class="rules-more">
       <h3>Set up before you start</h3>
       <ul class="rules-list" style="color:#CBD5E1;">
-        <li>Use a laptop or desktop with <b>Chrome or Edge</b>. Screen sharing is required and does not work on phones.</li>
+        <li>Use a laptop or desktop with <b>Chrome or Edge</b>. The interview does not work on phones.</li>
         <li>Sit in a <b>well-lit room</b> with the light in front of you, not behind you. Use a plain background and keep the room quiet.</li>
         <li>Place the camera at eye level so your face and shoulders are clear, and stay in the picture the whole time.</li>
         <li>Close every other app, window and browser tab. <b>Unplug or switch off any extra monitor.</b> Keep your phone silent and out of reach.</li>
         <li>Be alone in the room. Nobody else may help you or speak during the interview.</li>
-        <li>Keep a <b>government-issued photo ID card</b> (for example a passport, driving licence or national ID card) ready. You will hold it next to your face for a photo.Personal information from the ID will not be stored, its only to verify your identity.</li>
-        <li>When asked, share your <b>entire screen</b> (not a window or a tab) and keep sharing until the interview ends.</li>
+        <li>Keep a <b>government-issued photo ID card</b> (for example a passport, driving licence or national ID card) ready. You will hold it next to your face for a photo. No personal information is extracted or recorded from your ID card. The photo is used only for identity verification.</li>
       </ul>
       <h3>What we check, and why you should not try to get around it</h3>
       <p>This interview is recorded and checked automatically, and a person reviews any session that is flagged. We look for the methods people most often use to get help in AI interviews:</p>
       <ul class="rules-list" style="color:#CBD5E1;">
-        <li><b>AI answer tools</b> such as ChatGPT, Gemini, Claude or Copilot, interview-assistant apps and overlays, and browser extensions or side panels. We check the shared screen, window changes, picture-in-picture, added page elements and typing during the interview.</li>
+        <li><b>AI answer tools</b> such as ChatGPT, Gemini, Claude or Copilot, interview-assistant apps and overlays, and browser extensions or side panels. We check window changes, picture-in-picture, added page elements and typing during the interview.</li>
         <li><b>A second screen or device:</b> an extra monitor, a phone, notes or a book in view. We also track where your eyes and head turn. Looking at another screen shows up as a steady pattern.</li>
         <li><b>Reading answers instead of speaking:</b> we compare your pace, pauses, pitch, tone and the length of your answers across the whole interview. Reading aloud sounds different from speaking naturally, and it shows.</li>
         <li><b>Someone helping you</b>, including a second voice in the room.</li>
-        <li><b>Leaving the interview:</b> switching tabs, stopping the screen share or going out of view.</li>
+        <li><b>Leaving the interview:</b> switching tabs or going out of view.</li>
       </ul>
       <p><b>Speak naturally.</b> It is fine to pause and think, or to say you don't know. These checks show risk to a human reviewer and are not proof by themselves, but flagged sessions can lead to your application being rejected.</p>
     </div>
     <label style="font-weight:400; display:flex; align-items:flex-start; gap:8px; max-width:480px; margin:16px auto; text-align:left; font-size:13px; color:#CBD5E1;">
       <input type="checkbox" id="rules-ack" style="width:auto; margin-top:2px;" onchange="document.getElementById('rules-go').disabled = !this.checked">
-      I have read and understood the rules above. I will not use any assistance, and I understand my camera, microphone and entire screen are recorded and checked.
+      I have read and understood the rules above. I will not use any assistance, and I understand my camera and microphone are recorded and checked.
     </label>
     <button id="rules-go" onclick="startCamCheck()" disabled>I Understand — Continue to Camera Check</button>
   </div>
@@ -770,7 +765,7 @@
   <!-- ===================== CANDIDATE: CAMERA CHECK ===================== -->
   <div id="camcheck-view" class="hidden" style="text-align:center;">
     <h2>Camera Check</h2>
-    <p style="font-size:14px;max-width:520px;margin:0 auto;">Before we begin, make sure you are clearly visible. Sit facing the camera in a well-lit place, keep your head level, and keep your face and hair centred inside the oval. Then you will be asked to show your ID card next to your face.</p>
+    <p style="font-size:14px;max-width:520px;margin:0 auto;">Before we begin, make sure you are clearly visible. Sit facing the camera in a well-lit place, keep your head level, and keep your face and hair centred inside the oval. Then you will be asked to show your ID card next to your face. No personal information is extracted or recorded from your ID card. The photo is used only for identity verification.</p>
     <div class="cc-stage"><video id="cc-video" autoplay playsinline muted></video><div class="cc-oval" id="cc-oval"></div></div>
     <canvas id="cc-canvas" width="64" height="48" style="display:none"></canvas>
     <ul class="cc-list" id="cc-list">
@@ -783,7 +778,7 @@
     <div id="cc-msg" class="cc-msg" aria-live="polite"></div>
     <div id="cc-id" class="cc-id hidden">
       <h3>Step 2: Show your ID</h3>
-      <p>Hold your <b>government-issued photo ID card</b> (for example a passport, driving licence or national ID card) next to your face, facing the camera, so that your face and the card are both clear and the card details can be read. Personal information from the ID will not be stored, its only to verify your identity.Then press <b>Take photo</b>. This photo is required to start.</p>
+      <p>Hold your <b>government-issued photo ID card</b> (for example a passport, driving licence or national ID card) next to your face, facing the camera, so that your face and the card are both clear and the card details can be read. Then press <b>Take photo</b>. This photo is required to start. No personal information is extracted or recorded from your ID card. The photo is used only for identity verification.</p>
       <button id="cc-snap" onclick="camCheckSnap()" style="max-width:320px;">Take photo</button>
       <div id="cc-prev-wrap" class="hidden">
         <img id="cc-prev" alt="Preview of your photo with your ID">
@@ -2482,10 +2477,6 @@ async function verifyAndProceed() {
     showAuthError("Please check the consent box to continue \u2014 recording is required for this assessment.");
     return;
   }
-  if (!document.getElementById("consent-checkbox-2").checked) {
-    showAuthError("Please tick the second box to confirm your answers about the office location and working hours.");
-    return;
-  }
 
   btn.disabled = true;
   btn.textContent = "Verifying...";
@@ -2572,6 +2563,7 @@ function capRender() {
 }
 function capSet(source, text) {
   text = String(text || "").trim(); if (!text) return;
+  try { if (source !== "user") Pace.text(text); } catch (e) {}
   if (source === "user") { CAP.user = text; CAP.userAt = Date.now(); } else { CAP.ai = text; CAP.aiAt = Date.now(); }
   capRender();
 }
@@ -2729,6 +2721,7 @@ async function startAiCall() {
           onModeChange: function (m) {
             const mode = m && (m.mode || m);
             if (mode === "speaking") { markInterviewStarted(); setTimeout(recMixFinalizeAgent, 1500); }
+            try { Pace.agent(mode === "speaking"); } catch (e) {}
           },
           onMessage: function (m) {
             markInterviewStarted();
@@ -2859,6 +2852,7 @@ function setupVoiceDetection(stream) {
       for (let i = 0; i < dataArray.length; i++) { const n = (dataArray[i] - 128) / 128; sumSquares += n * n; }
       const rms = Math.sqrt(sumSquares / dataArray.length) * 100;
       if (rms > VOLUME_THRESHOLD) markInterviewStarted();
+      try { Pace.mic(rms); } catch (e) {}
     }, 150);
   } catch (err) {
     console.warn("Voice detection unavailable \u2014 the End Interview button will unlock after 90 seconds instead:", err);
@@ -2889,6 +2883,7 @@ function manualEndInterview() {
 function finishInterview() {
   if (interviewFinished) return;
   interviewFinished = true;
+  try { Pace.stop(); } catch (e) {}
   try { Integrity.finish(); } catch (e) {}
 
   // Removing the widget closes the call, which makes ElevenLabs send the post-call results.
@@ -3825,7 +3820,7 @@ function reportBuild(d, resumeText, hRow, resumeHtml) {
 
   var linkRows = [
     ["Interview video", video ? '<a href="' + rpEsc(video) + '" target="_blank" rel="noopener noreferrer">Open interview video</a>' : '<span class="muted">Not available</span>'],
-    ["Screen recording", (d.screen && d.screen.length) ? d.screen.map(function (u, i) { return rpUrl(u) ? '<a href="' + rpEsc(rpUrl(u)) + '" target="_blank" rel="noopener noreferrer">Open screen recording' + (d.screen.length > 1 ? " (part " + (i + 1) + ")" : "") + "</a>" : ""; }).filter(Boolean).join(" &nbsp; ") : '<span class="muted">Not available</span>'],
+    ...((d.screen && d.screen.length) ? [["Screen recording", (d.screen && d.screen.length) ? d.screen.map(function (u, i) { return rpUrl(u) ? '<a href="' + rpEsc(rpUrl(u)) + '" target="_blank" rel="noopener noreferrer">Open screen recording' + (d.screen.length > 1 ? " (part " + (i + 1) + ")" : "") + "</a>" : ""; }).filter(Boolean).join(" &nbsp; ") : '<span class="muted">Not available</span>']] : []),
     ["Identity photo (government-issued photo ID)", idp ? '<a href="' + rpEsc(idp) + '" target="_blank" rel="noopener noreferrer">Open ID photo</a>' : '<span class="muted">Not available</span>'],
     ["Resume", (resumeText || resumeHtml) ? '<a href="#sec-resume" onclick="openSec(\'sec-resume\')">View the resume (section below)</a>' : '<span class="muted">No resume on file</span>'],
     ["Full transcript", d.transcript ? '<a href="#sec-transcript" onclick="openSec(\'sec-transcript\')">Read the transcript (section below)</a>' : '<span class="muted">Not available</span>']
@@ -4080,23 +4075,36 @@ function qbDetectIdCard(img, face) {
 }
 
 /* ---------- Screen recording: the candidate shares the ENTIRE screen; it is recorded with the interview ---------- */
+var SCREEN_ON = false;   // screen sharing/recording is switched off for now: set to true to bring it back
 var ScreenRec = (function () {
   var st = { mode: "none", stops: 0, multi: false }, active = null, segs = [], closing = false, uploaded = false, banner = null;
-  function stateOut() { return { mode: st.mode, stops: st.stops }; }
+  function stateOut() { return SCREEN_ON ? { mode: st.mode, stops: st.stops } : null; }
   function mime() { return (window.MediaRecorder && MediaRecorder.isTypeSupported("video/webm;codecs=vp8")) ? "video/webm;codecs=vp8" : ""; }
 
   // Asks the browser to share the entire screen. Resolves {ok, msg}. Must be called from a click.
   async function begin() {
+    if (!SCREEN_ON) return { ok: true };
     if (active) return { ok: true };
     try { if (window.screen && window.screen.isExtended) st.multi = true; } catch (e) {}
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia || !window.MediaRecorder) { st.mode = "unsupported"; return { ok: true }; }
-    var stream;
+    var stream, err = null, t0 = Date.now();
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: "monitor", frameRate: { ideal: 3, max: 5 }, width: { max: 1280 }, height: { max: 720 } }, audio: false,
         selfBrowserSurface: "exclude", surfaceSwitching: "exclude", monitorTypeSurfaces: "include" });
     } catch (e) {
+      err = e;
+      // an option this browser does not understand is not a refusal: ask again in the plainest way
+      if (e && e.name !== "NotAllowedError" && e.name !== "AbortError" && e.name !== "NotFoundError") {
+        try { stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }); err = null; } catch (e2) { err = e2; }
+      }
+    }
+    if (!stream) {
       st.mode = "denied";
-      return { ok: false, msg: "Screen sharing is required for this interview. Press Start Interview again and, in the window that opens, choose \u201cEntire screen\u201d, select your screen and press Share." };
+      var detail = err ? " (Browser message: " + (err.name || "Error") + (err.message ? ": " + String(err.message).slice(0, 80) : "") + ")" : "";
+      var quick = (Date.now() - t0) < 700;   // the window never had time to be shown: blocked, not cancelled
+      try { console.warn("Screen share request failed", err); } catch (e) {}
+      if (quick) return { ok: false, msg: "Your browser did not open the screen-sharing window, so sharing is blocked on this computer. Check that you are using Chrome or Edge on a laptop or desktop and that screen sharing is allowed for this site. On a Mac, open System Settings > Privacy & Security > Screen Recording, switch on your browser, then restart the browser. On a work or school computer your IT team may have blocked screen sharing: please ask them, or use a personal computer." + detail };
+      return { ok: false, msg: "Screen sharing is required for this interview. Press Start Interview again and, in the window that opens, choose \u201cEntire screen\u201d, select your screen and press Share." + detail };
     }
     var tr = stream.getVideoTracks()[0], set = (tr && tr.getSettings && tr.getSettings()) || {}, surf = set.displaySurface || "";
     if (surf && surf !== "monitor") {
@@ -4121,7 +4129,7 @@ var ScreenRec = (function () {
     } catch (e) { seg.rec = null; seg.stopped = Promise.resolve(); }
     segs.push(seg); return seg;
   }
-  function record() { if (active && !segs.length) newSegment(active); }
+  function record() { if (SCREEN_ON && active && !segs.length) newSegment(active); }
 
   function onEnded(stream) {
     if (closing) return;
@@ -4149,6 +4157,7 @@ var ScreenRec = (function () {
   // Uploads every part with the same chunk mechanism as the interview video, then closes the share. Never throws.
   async function uploadAll(statusEl) {
     var fail = "";
+    if (!SCREEN_ON) return fail;
     if (uploaded) return fail;
     try {
       stopRecording();
@@ -4441,6 +4450,97 @@ function setBatchNote(s) {
   if (!n.dataset.orig) n.dataset.orig = n.innerHTML;
   n.innerHTML = s ? "<b>Saved set \u201c" + String(s.name).replace(/[&<>]/g, "") + "\u201d:</b> every candidate in this batch gets these questions in this order. To change them, edit the set above." : n.dataset.orig;
 }
+
+/* ---------- pacing notices during the interview ----------
+   1) 90 seconds after the candidate starts answering a question: "please conclude within 30 seconds".
+   2) 30 minutes into the call: "about 10 minutes left, N of M questions still to go".
+   Both are small on-screen notices; they never touch the call or the recording. */
+var Pace = (function () {
+  var cfg = { answerMs: 90000, lateMs: 30 * 60000, onsetTicks: 3 };
+  var s = { start: 0, agent: false, onset: 0, voiced: 0, quietAt: 0, floor: 3, asked: 0, qs: null, tAns: null, tLate: null, tHide: null, done: false, prov: null, log: [] };
+  var el = null;
+  function note(ev) { s.log.push({ t: s.start ? Math.round((Date.now() - s.start) / 100) / 10 : 0, ev: ev }); try { window.__paceLog = s.log; } catch (e) {} }
+  function norm(t) { return String(t || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim(); }
+  function questions() {
+    if (s.qs) return s.qs;
+    var raw = ""; try { raw = (typeof sessionData !== "undefined" && sessionData && sessionData.questions) ? String(sessionData.questions) : ""; } catch (e) {}
+    var out = []; raw.split(/\r?\n/).forEach(function (l) { var m = /^\s*\d+[.)]\s+(.+)$/.exec(l); if (m) out.push(norm(m[1])); });
+    s.qs = out; return out;
+  }
+  function matches(q, a) {
+    if (q.length < 8) return false;
+    if (a.indexOf(q.slice(0, 45)) !== -1) return true;
+    var qt = q.split(" ").filter(function (w) { return w.length >= 3; });
+    if (qt.length < 4) return false;
+    var set = {}; a.split(" ").forEach(function (w) { set[w] = 1; });
+    var hit = 0; qt.forEach(function (w) { if (set[w]) hit++; });
+    return hit / qt.length >= 0.75;
+  }
+  function begin() {
+    if (s.start || s.done) return;
+    s.start = Date.now(); note("call start");
+    s.tLate = setTimeout(late, cfg.lateMs);
+  }
+  function toast(msg, ms) {
+    try {
+      if (!el) {
+        el = document.createElement("div"); el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
+        el.style.cssText = "position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:9000;max-width:min(560px,92vw);background:rgba(15,23,42,.96);color:#fff;padding:14px 44px 14px 20px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);opacity:0;transition:opacity .25s;pointer-events:none;text-align:center;";
+        el.id = "pace-toast"; document.body.appendChild(el);
+      }
+      el.textContent = msg; el.style.opacity = "1";
+      clearTimeout(s.tHide); s.tHide = setTimeout(hide, ms);
+    } catch (e) {}
+  }
+  function hide() { try { if (el) el.style.opacity = "0"; } catch (e) {} }
+  function late() {
+    if (s.done) return;
+    var qs = questions(), n = qs.length, msg = "This interview will end in about 10 minutes. ";
+    if (n && s.asked) {
+      var left = Math.max(1, n - s.asked + 1);
+      msg += left === 1 ? "You are on your last question." : "You still have " + left + " of " + n + " questions left. Please keep your answers focused.";
+    } else msg += "Please keep your answers focused so that all the questions can be covered.";
+    note("10-minute notice"); toast(msg, 20000);
+  }
+  function arm() {
+    clearTimeout(s.tAns);
+    s.tAns = setTimeout(function () {
+      if (s.done || s.agent || !s.onset) return;
+      note("90s answer notice"); toast("Please conclude your answer within the next 30 seconds.", 9000);
+    }, Math.max(0, cfg.answerMs - (Date.now() - s.onset)));
+  }
+  function setAgent(on) {
+    if (on === s.agent) return;
+    s.agent = on; begin();
+    clearTimeout(s.tAns); s.onset = 0; s.voiced = 0;
+    if (on) { hide(); note("interviewer speaking"); } else { s.quietAt = Date.now(); note("interviewer finished"); }
+  }
+  return {
+    cfg: cfg, log: s.log, _s: s, late: late,
+    provider: function (fn) { s.prov = fn; },
+    agent: function (on) { if (!s.done) setAgent(!!on); },
+    text: function (t) {
+      if (s.done) return; begin();
+      var a = norm(t), qs = questions(); if (!a || !qs.length) return;
+      for (var i = s.asked; i < qs.length && i <= s.asked + 2; i++) if (matches(qs[i], a)) { s.asked = i + 1; note("question " + s.asked + " asked"); break; }
+    },
+    mic: function (rms) {
+      if (s.done) return;
+      if (s.prov) { var p = null; try { p = s.prov(); } catch (e) {} if (p !== null && p !== undefined) setAgent(!!p); }
+      if (!s.start || s.agent || s.onset) return;
+      var now = Date.now(); if (now - s.quietAt < 350) return;   // let the end of the interviewer's voice fade out
+      var thr = Math.max(12, s.floor * 3);
+      if (rms > thr) { s.voiced++; if (s.voiced >= cfg.onsetTicks) { s.onset = now - 150 * cfg.onsetTicks; note("candidate started answering"); arm(); } }
+      else { if (s.voiced > 0) s.voiced--; s.floor = s.floor * 0.98 + rms * 0.02; }
+    },
+    stop: function () { s.done = true; clearTimeout(s.tAns); clearTimeout(s.tLate); hide(); }
+  };
+})();
+// Sarvam page only: it tells us whether the interviewer's voice is still playing
+Pace.provider(function () {
+  if (typeof SV === "undefined" || !SV) return null;
+  return !!(SV.agentOpen || (typeof recMix !== "undefined" && recMix && recMix.ctx && SV.next > recMix.ctx.currentTime + 0.05));
+});
 
 /* ---------- fixed question set per job ---------- */
 function bulkMode() { if (ADV.on) return "random"; const r = document.querySelector('input[name="bulk-qmode"]:checked'); return r ? r.value : "random"; }
@@ -4907,7 +5007,7 @@ var CamCheck = (function () {
     document.getElementById("cc-id").classList.remove("hidden");
     document.getElementById("cc-oval").style.display = "none";
     document.getElementById("cc-skip").classList.add("hidden");
-    document.getElementById("cc-msg").textContent = S && S.id ? "Photo taken. You can start your interview." : "✔ Face check done. Now hold your ID card next to your face and take the photo.";
+    document.getElementById("cc-msg").textContent = S && S.id ? "Photo taken. You can start your interview." : "✔ Face check done. Now hold your ID card next to your face and take the photo. No personal information is extracted or recorded from your ID card. The photo is used only for identity verification.";
   }
   function idErr(m) { var e = document.getElementById("cc-err"); e.textContent = m || ""; e.style.display = m ? "block" : "none"; }
   function skipCheck() { if (!S) return; S.passed = true; S.manual = true; showIdStep(); }
@@ -4929,7 +5029,7 @@ var CamCheck = (function () {
     try { // is a card visible next to the face? (checked on this device only)
       var idd = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height), det = qbDetectIdCard({ data: idd.data, width: cv.width, height: cv.height }, S.fb || null);
       window.__qbIdCard = det.ok ? "ok" : "not_detected";
-      if (!det.ok) { idErr("No government-issued photo ID card detected in this photo. Please hold your card next to your face and press Retake photo. (You can also continue, but this will be noted for the reviewer.)"); }
+      if (!det.ok) { idErr("No government-issued photo ID card detected in this photo. Please hold your card next to your face and press Retake photo. (You can also continue, but this will be noted for the reviewer.) No personal information is extracted or recorded from your ID card. The photo is used only for identity verification."); }
     } catch (e) { window.__qbIdCard = ""; }
   }
   function retake() {
@@ -4938,7 +5038,7 @@ var CamCheck = (function () {
     document.getElementById("cc-prev-wrap").classList.add("hidden");
     document.getElementById("cc-snap").classList.remove("hidden");
     document.getElementById("cc-go").disabled = true;
-    document.getElementById("cc-msg").textContent = "Hold your ID card next to your face and take the photo again.";
+    document.getElementById("cc-msg").textContent = "Hold your ID card next to your face and take the photo again. No personal information is extracted or recorded from your ID card. The photo is used only for identity verification.";
   }
 
   function stop() {
@@ -4951,7 +5051,7 @@ var CamCheck = (function () {
   function go() {
     if (!S || !S.id) return;
     var btn = document.getElementById("cc-go"), keep = S.id;
-    btn.disabled = true; btn.textContent = "Checking your screen share...";
+    btn.disabled = true; btn.textContent = "Starting...";
     idErr("");
     ScreenRec.begin().then(function (sr) {   // must start from this click: the browser asks which screen to share
       if (!sr.ok) { btn.disabled = false; btn.textContent = "Start Interview"; idErr(sr.msg); return Promise.reject({ handled: true }); }
