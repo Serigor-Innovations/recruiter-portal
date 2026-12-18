@@ -687,7 +687,7 @@
     <input type="text" id="access-password" placeholder="Format: XX-XXX-123456" style="text-align:center; max-width:320px; font-size:16px; margin:20px 0;"><br>
     <label style="font-weight:400; display:flex; align-items:flex-start; gap:8px; max-width:400px; margin:16px auto; text-align:left; font-size:13px; color:#94A3B8;">
       <input type="checkbox" id="consent-checkbox" style="width:auto; margin-top:2px;">
-      I consent to this session recording my webcam, microphone, and screen activity, and to automated checks of this session (where I look, my voice pitch and tone, objects such as a phone in view, and browser activity such as typing or added extensions). Only scores and a timeline are kept from these checks, not images, and they are shared with the hiring company, whose reviewers make the final decision. I also consent to a photo of me holding my government issued photo ID card being taken before the interview and stored securely by the hiring company so a person can confirm my identity.
+      I consent to this session recording my webcam, microphone, and screen activity, and to automated checks of this session (where I look, my voice pitch and tone, objects such as a phone in view, and browser activity such as typing or added extensions). Only scores and a timeline are kept from these checks, not images, and they are shared with the hiring company, whose reviewers make the final decision. I also consent to a photo of me holding my government ID card (Aadhaar or PAN) being taken before the interview and stored securely by the hiring company so a person can confirm my identity.
     </label>
     <label style="font-weight:400; display:flex; align-items:flex-start; gap:8px; max-width:400px; margin:16px auto; text-align:left; font-size:13px; color:#94A3B8;">
       <input type="checkbox" id="consent-checkbox-2" style="width:auto; margin-top:2px;">
@@ -729,7 +729,7 @@
     <div id="cc-msg" class="cc-msg" aria-live="polite"></div>
     <div id="cc-id" class="cc-id hidden">
       <h3>Step 2: Show your ID</h3>
-      <p>Hold your <b>Any government issued photo id card</b> next to your face, facing the camera, so that your face and the card are both clear and the card details can be read. Then press <b>Take photo</b>. This photo is required to start.</p>
+      <p>Hold your <b>Aadhaar or PAN card</b> next to your face, facing the camera, so that your face and the card are both clear and the card details can be read. Then press <b>Take photo</b>. This photo is required to start.</p>
       <button id="cc-snap" onclick="camCheckSnap()" style="max-width:320px;">Take photo</button>
       <div id="cc-prev-wrap" class="hidden">
         <img id="cc-prev" alt="Preview of your photo with your ID">
@@ -1163,7 +1163,7 @@ function renderHistory() {
     [["Video", h.video], ["ID photo", h.idPhoto]].forEach(function (x) {
       if (x[1] && /^https:\/\//i.test(x[1])) { const a = document.createElement("a"); a.href = x[1]; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = x[0]; f.appendChild(a); f.appendChild(document.createTextNode(" ")); }
     });
-    if (h.status === "Completed") { const ra = document.createElement("a"); ra.href = "#"; ra.textContent = "Results"; ra.style.fontWeight = "700"; ra.onclick = function (ev) { ev.preventDefault(); historyResults(h.sessionId, h.name); }; f.insertBefore(ra, f.firstChild); f.insertBefore(document.createTextNode(" "), ra.nextSibling); }
+    if (h.status === "Completed") { const ra = document.createElement("a"); ra.href = "#"; ra.textContent = "Results"; ra.style.fontWeight = "700"; ra.onclick = function (ev) { ev.preventDefault(); historyResults(h.sessionId, h.name); }; f.insertBefore(ra, f.firstChild); f.insertBefore(document.createTextNode(" "), ra.nextSibling); if (typeof histAddReportLink === "function") histAddReportLink(f, h); }
     if (h.hasResume) { const rb = document.createElement("a"); rb.href = "#"; rb.textContent = "Resume"; rb.onclick = function (ev) { ev.preventDefault(); historyResume(h.sessionId, h.name); }; f.appendChild(rb); }
     tr.appendChild(f); cell(h.risk || "");
     const qd = document.createElement("td"), det = document.createElement("details"), sum = document.createElement("summary");
@@ -2184,7 +2184,7 @@ function renderBulkTable() {
       const ad = document.createElement("button"); ad.className = "small"; ad.textContent = "+ Add";
       ad.title = "Add questions from the library or write your own for this candidate only";
       ad.onclick = function () { bulkOpenLibrary(i); };
-      act.appendChild(ad);
+      if (ADV.on) advAddButtons(act, i, ad); else act.appendChild(ad);
       const re = document.createElement("button"); re.className = "small"; re.textContent = "Re-roll";
       re.onclick = function () { r.questions = rollKeep(r); renderBulkTable(); };
       const rm = document.createElement("button"); rm.className = "small rmb"; rm.textContent = "Remove";
@@ -2196,7 +2196,7 @@ function renderBulkTable() {
       act.appendChild(cp);
       const ad2 = document.createElement("button"); ad2.className = "small"; ad2.textContent = "+ Add"; ad2.title = "Add questions from the library or write your own for this candidate";
       ad2.onclick = function () { bulkOpenLibrary(i); };
-      act.appendChild(ad2);
+      if (ADV.on) advAddButtons(act, i, ad2); else act.appendChild(ad2);
       if (!bulk.fixed && !bulk.advShared) { const re2 = document.createElement("button"); re2.className = "small"; re2.textContent = "Re-roll"; re2.onclick = function () { r.questions = rollKeep(r); r.dirty = true; renderBulkTable(); }; act.appendChild(re2); }
       const sv = document.createElement("button"); sv.className = "small"; sv.textContent = "Save questions"; sv.disabled = !r.dirty;
       sv.title = "Saves the changed questions. The candidate gets the new set, as long as they have not completed the interview.";
@@ -2217,7 +2217,8 @@ function renderBulkTable() {
         ta.addEventListener("input", function () { q.text = ta.value; autosize(ta); if (bulk.created) { r.dirty = true; if (r._sv) r._sv.disabled = false; } });
         row.appendChild(b); row.appendChild(ta);
         if ((!bulk.created && (!bulk.fixed || q.resume)) || (bulk.created && r.questions.length > 1)) { const x = document.createElement("button"); x.className = "small rmb"; x.textContent = "\u2715"; x.title = "Remove this question"; x.style.cssText = "width:auto;margin:0;padding:4px 9px;"; x.onclick = function () { r.questions.splice(qi, 1); if (bulk.created) r.dirty = true; renderBulkTable(); }; row.appendChild(x); }
-        if (q.resume && r.resume) { const rg = document.createElement("button"); rg.className = "small"; rg.textContent = "\u21bb"; rg.title = "Regenerate this question from the resume"; rg.style.cssText = "width:auto;margin:0;padding:4px 9px;"; rg.onclick = function () { resumeRegen(r, q, rg); }; row.appendChild(rg); }
+        if (q.resume && r.resume) { const rg = document.createElement("button"); rg.className = "small"; rg.textContent = "\u21bb"; rg.title = "Regenerate this question from the resume"; rg.style.cssText = "width:auto;margin:0;padding:4px 9px;"; rg.onclick = function () { if (ADV.on) advRegenOpen(r, q); else resumeRegen(r, q, rg); }; row.appendChild(rg); }
+        if (ADV.on && !q.resume && (!q.custom || q.fromBank) && !bulk.advShared && !bulk.fixed) { const sw = document.createElement("button"); sw.className = "small"; sw.textContent = "\u21bb"; sw.title = "Swap for another random question from the bank"; sw.style.cssText = "width:auto;margin:0;padding:4px 9px;"; sw.onclick = function () { advSwapBank(r, q); }; row.appendChild(sw); }
         dt.appendChild(row);
         setTimeout(function () { autosize(ta); }, 0);
       });
@@ -3445,22 +3446,401 @@ function advCheckBeforeCreate() {
     ". Attach their resumes and use \u201cGet resume questions\u201d first, or click \u201cCreate IDs & passwords\u201d again to continue without them.");
   return false;
 }
-async function advResumeAsk(r, count, isResumeQ) {
-  const n = count === 1 ? 1 : ADV.rs;
-  if (n < 1) return [];
+// n questions from the resume; "prompt" defaults to the batch prompt (empty = built-in rules); "existing" = texts to avoid.
+async function advGen(r, n, prompt, existing) {
   let d;
   try {
     d = await api({ action: "generateResumeQuestionsAdv", key: recruiterKey(), resume: r.resume, roleLabel: ROLES[bulk.slug].label,
-      jd: currentJdInfo().text, count: n, customPrompt: ADV.prompt,
-      existing: r.questions.filter(function (q) { return !isResumeQ(q); }).map(function (q) { return q.text; }) });
+      jd: currentJdInfo().text, count: n, customPrompt: prompt == null ? ADV.prompt : prompt, existing: existing });
   } catch (e) {
     if (/unhandled endpoint action/i.test(e.message)) throw new Error("The Advanced roles add-on is not installed in your Apps Script yet (add the file Advanced.gs, then deploy a new version).");
     throw e;
   }
   return d.questions || [];
 }
+async function advResumeAsk(r, count, isResumeQ) {
+  const n = count === 1 ? 1 : ADV.rs;
+  if (n < 1) return [];
+  return advGen(r, n, null, r.questions.filter(function (q) { return !isResumeQ(q); }).map(function (q) { return q.text; }));
+}
 document.addEventListener("DOMContentLoaded", function () { try { advLoad(); advSync(); } catch (e) {} });
 
+
+/* ---------- Advanced roles: per-row add buttons (Technical / Cultural / Resume) and regenerate popups ---------- */
+(function () {
+  var st = document.createElement("style");
+  st.textContent = ".adq-ov{position:fixed;inset:0;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;z-index:10000;padding:16px;}" +
+    ".adq-card{background:#fff;border-radius:12px;width:560px;max-width:100%;max-height:90vh;overflow:auto;padding:20px 22px;box-shadow:0 20px 50px rgba(0,0,0,.3);}" +
+    ".adq-card h3{margin:0 0 4px;font-size:17px;color:#0F172A;}.adq-card .adq-sub{font-size:12.5px;color:#64748B;margin:0 0 12px;}" +
+    ".adq-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0;}.adq-row input[type=number]{width:80px;margin:0;text-align:center;}" +
+    ".adq-card textarea{width:100%;min-height:110px;margin:6px 0;font-size:13px;box-sizing:border-box;}" +
+    ".adq-opt{display:flex;gap:8px;align-items:flex-start;margin:8px 0;font-size:13.5px;}.adq-opt input{width:auto;margin:3px 0 0;}" +
+    ".adq-list{border:1px solid #E2E8F0;border-radius:8px;max-height:230px;overflow:auto;margin:8px 0;}" +
+    ".adq-item{display:flex;gap:8px;padding:7px 10px;border-bottom:1px solid #F1F5F9;font-size:13px;align-items:flex-start;}.adq-item:last-child{border-bottom:0;}.adq-item input{width:auto;margin:3px 0 0;}" +
+    ".adq-err{color:#B91C1C;font-size:13px;margin:8px 0;min-height:1em;}.adq-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;}" +
+    ".bulk-acts.adv-acts{white-space:normal;min-width:260px;}.bulk-acts.adv-acts button{margin:2px 3px 2px 0;}" +
+    ".adq-sep{border-top:1px solid #E2E8F0;margin:14px 0 6px;padding-top:10px;font-weight:600;font-size:13px;color:#334155;}";
+  document.head.appendChild(st);
+})();
+
+var ADQ = null; // the open popup
+function adqClose() { if (ADQ && ADQ.el && ADQ.el.parentNode) ADQ.el.parentNode.removeChild(ADQ.el); ADQ = null; }
+function adqOpen(title, sub) {
+  adqClose();
+  var ov = document.createElement("div"); ov.className = "adq-ov";
+  var card = document.createElement("div"); card.className = "adq-card";
+  var h = document.createElement("h3"); h.textContent = title; card.appendChild(h);
+  var p = document.createElement("p"); p.className = "adq-sub"; p.textContent = sub || ""; card.appendChild(p);
+  ov.appendChild(card);
+  ov.addEventListener("mousedown", function (e) { if (e.target === ov) adqClose(); });
+  document.body.appendChild(ov);
+  ADQ = { el: ov, card: card, err: null };
+  return card;
+}
+function adqEl(tag, props, parent) { var e = document.createElement(tag); Object.keys(props || {}).forEach(function (k) { if (k === "text") e.textContent = props[k]; else if (k === "class") e.className = props[k]; else e[k] = props[k]; }); if (parent) parent.appendChild(e); return e; }
+function adqErr(card) { var e = adqEl("div", { class: "adq-err" }, card); ADQ.err = e; return e; }
+function adqSetErr(m) { if (ADQ && ADQ.err) ADQ.err.textContent = m || ""; }
+function adqNum(inp, lo, hi) { var n = parseInt(inp.value, 10); if (isNaN(n)) return null; return Math.max(lo, Math.min(hi, n)); }
+function adqAfterChange(r) { r.open = true; if (bulk.created) r.dirty = true; renderBulkTable(); }
+function adqHas(r, text) { var t = text.trim().toLowerCase(); return r.questions.some(function (x) { return x.text.trim().toLowerCase() === t; }); }
+function adqBankFor(r, cat) {
+  var g = bulkGroup();
+  return (bulk.bank || []).filter(function (q) { return q.category === cat && (!g || !q.group || q.group === g) && !adqHas(r, q.question); });
+}
+function advBadgeFor(cat) { return cat === CAT_CF ? "Cultural fit" : "Technical"; }
+
+// Buttons that replace "+ Add" on the Advanced tab. "orig" is the old library/custom button, kept as "+ Custom".
+function advAddButtons(act, i, orig) {
+  act.classList.add("adv-acts");
+  [["+ Tech", "tc", "Add technical questions: random from the bank or pick them yourself"],
+   ["+ Culture", "cf", "Add cultural fit questions: random from the bank or pick them yourself"],
+   ["+ Resume Q", "rs", "Add questions written by AI from this candidate's resume"]].forEach(function (d) {
+    var b = adqEl("button", { className: "small", text: d[0], title: d[2] }); b.onclick = function () { advOpenAdd(i, d[1]); }; act.appendChild(b);
+  });
+  orig.textContent = "+ Custom"; orig.title = "Add questions from the library or write your own for this candidate only"; act.appendChild(orig);
+}
+
+function advOpenAdd(i, kind) {
+  var r = bulk.rows[i]; if (!r) return;
+  bulkError("");
+  if (kind === "rs") return advOpenResumeAdd(i);
+  var cat = kind === "cf" ? CAT_CF : CAT_TC, label = advBadgeFor(cat);
+  var card = adqOpen("Add " + label.toLowerCase() + " questions", "For " + r.name + ". Questions already on this candidate are not offered again.");
+  var avail = adqBankFor(r, cat);
+  var row = adqEl("div", { class: "adq-row" }, card);
+  adqEl("span", { text: "How many?" }, row);
+  var num = adqEl("input", { type: "number", min: 1, max: 10, value: Math.min(2, Math.max(1, avail.length)) }, row);
+  var rb = adqEl("button", { text: "Add random" }, row); rb.style.cssText = "width:auto;margin:0;";
+  adqEl("span", { class: "adq-sub", text: avail.length + " available in the bank" }, row).style.margin = "0";
+  var err = adqErr(card);
+  rb.onclick = function () {
+    var n = adqNum(num, 1, 10); if (n === null) { adqSetErr("Enter a number from 1 to 10."); return; }
+    var pick = shuffled(adqBankFor(r, cat)).slice(0, n);
+    if (!pick.length) { adqSetErr("No unused " + label.toLowerCase() + " questions are left in the bank for this role."); return; }
+    pick.forEach(function (q) { r.questions.push({ category: cat, text: q.question, custom: true, fromBank: true }); });
+    adqClose(); adqAfterChange(r);
+    resumeStatus("Added " + pick.length + " " + label.toLowerCase() + " question" + (pick.length === 1 ? "" : "s") + " for " + r.name + (pick.length < n ? " (only " + pick.length + " were left in the bank)." : "."));
+  };
+  adqEl("div", { class: "adq-sep", text: "Or choose them yourself" }, card);
+  var search = adqEl("input", { type: "text", placeholder: "Search the bank..." }, card); search.style.margin = "0";
+  var list = adqEl("div", { class: "adq-list" }, card);
+  var addBtn = adqEl("button", { text: "Add selected (0)" }, adqEl("div", { class: "adq-foot" }, card)); addBtn.style.cssText = "width:auto;margin:0;"; addBtn.disabled = true;
+  var checks = [], ticked = {};
+  function paint() {
+    var term = search.value.trim().toLowerCase();
+    list.innerHTML = ""; checks = [];
+    avail.filter(function (q) { return !term || q.question.toLowerCase().indexOf(term) !== -1; }).forEach(function (q) {
+      var it = adqEl("label", { class: "adq-item" }, list);
+      var cb = adqEl("input", { type: "checkbox", checked: !!ticked[q.question] }, it); adqEl("span", { text: q.question }, it);
+      cb.onchange = function () { if (cb.checked) ticked[q.question] = true; else delete ticked[q.question]; count(); }; checks.push({ cb: cb, q: q });
+    });
+    if (!checks.length) adqEl("div", { class: "adq-item", text: avail.length ? "No question matches your search." : "Nothing left in the bank for this role." }, list);
+    count();
+  }
+  function count() { var n = Object.keys(ticked).length; addBtn.textContent = "Add selected (" + n + ")"; addBtn.disabled = !n; }
+  search.oninput = paint; paint();
+  addBtn.onclick = function () {
+    var chosen = avail.filter(function (q) { return ticked[q.question]; });
+    chosen.forEach(function (q) { r.questions.push({ category: cat, text: q.question, custom: true, fromBank: true }); });
+    adqClose(); adqAfterChange(r);
+    resumeStatus("Added " + chosen.length + " " + label.toLowerCase() + " question" + (chosen.length === 1 ? "" : "s") + " for " + r.name + ".");
+  };
+}
+
+// Prompt chooser used by both the Resume popup and the regenerate popup.
+// opts: {sameLabel} adds a first option "same prompt as before". Returns {get(): {ok, prompt, remember}}.
+function adqPromptPicker(card, opts) {
+  var cur = (ADV.prompt || "").trim();
+  var name = "adqp" + Date.now();
+  var boxes = [];
+  function opt(val, text) {
+    var l = adqEl("label", { class: "adq-opt" }, card), rd = adqEl("input", { type: "radio", name: name, value: val }, l); adqEl("span", { text: text }, l);
+    boxes.push(rd); return rd;
+  }
+  var rSame = opts.same ? opt("same", opts.same) : null;
+  var rDef = opt("default", "Use the default prompt (the built-in rules for experienced candidates)");
+  var rOwn = opt("own", "Use my own prompt");
+  var ta = adqEl("textarea", { placeholder: "Write the instructions for the questions, e.g. \u201cAsk about the two biggest projects and how the candidate handled production issues.\u201d The resume and job description are attached automatically." }, card);
+  var fill = adqEl("button", { text: "Start from the built-in rules", type: "button" }, card); fill.className = "secondary"; fill.style.cssText = "width:auto;margin:0 0 4px;padding:5px 10px;font-size:12px;";
+  fill.onclick = function () { ta.value = ADV_RULES.trim(); rOwn.checked = true; sync(); };
+  var rem = null;
+  if (opts.remember) { var rl = adqEl("label", { class: "adq-opt" }, card); rem = adqEl("input", { type: "checkbox", checked: true }, rl); adqEl("span", { text: "Use this prompt for the rest of this batch too" }, rl); }
+  ta.value = cur;
+  (rSame || (cur ? rOwn : rDef)).checked = true;
+  function sync() { ta.style.display = fill.style.display = rOwn.checked ? "" : "none"; if (rem) rem.parentNode.style.display = (rSame && rSame.checked) ? "none" : ""; }
+  boxes.forEach(function (b) { b.onchange = sync; }); sync();
+  return {
+    get: function () {
+      var v = boxes.filter(function (b) { return b.checked; })[0].value;
+      if (v === "same") return { ok: true, prompt: ADV.prompt, remember: false, same: true };
+      if (v === "default") return { ok: true, prompt: "", remember: rem ? rem.checked : true };
+      var t = ta.value.trim();
+      if (!t) return { ok: false, msg: "Type your prompt, or choose the default prompt." };
+      return { ok: true, prompt: t, remember: rem ? rem.checked : true };
+    }
+  };
+}
+function adqRemember(prompt) {
+  var ta = document.getElementById("adv-prompt"); if (!ta) return;
+  ta.value = prompt; advReadQuiet(); advSave(); advSync();
+}
+
+function advOpenResumeAdd(i) {
+  var r = bulk.rows[i]; if (!r) return;
+  var card = adqOpen("Add resume-based questions", "For " + r.name + ". Written by AI from the resume and the job description.");
+  if (!r.resume) {
+    if (bulk.created) { adqEl("p", { text: "This candidate has no resume attached, and resumes can only be attached before the IDs are created." }, card); var cl = adqEl("button", { text: "Close" }, adqEl("div", { class: "adq-foot" }, card)); cl.style.cssText = "width:auto;margin:0;"; cl.onclick = adqClose; return; }
+    adqEl("p", { text: "This candidate has no resume yet. Attach it first, then choose how many questions you want." }, card);
+    var err0 = adqErr(card);
+    var at = adqEl("button", { text: "Attach resume" }, adqEl("div", { class: "adq-foot" }, card)); at.style.cssText = "width:auto;margin:0;";
+    at.onclick = function () {
+      var inp = document.createElement("input"); inp.type = "file"; inp.accept = ".pdf,.docx,.txt,.md";
+      inp.onchange = async function () {
+        var f = inp.files && inp.files[0]; if (!f) return;
+        adqSetErr("Reading " + f.name + "...");
+        try { r.resume = await readResumeFile(f); r.resumeFile = f; r.fileSaved = false; renderBulkTable(); advOpenResumeAdd(i); }
+        catch (e) { adqSetErr(e.message); }
+      };
+      inp.click();
+    };
+    return;
+  }
+  var row = adqEl("div", { class: "adq-row" }, card);
+  adqEl("span", { text: "How many questions?" }, row);
+  var num = adqEl("input", { type: "number", min: 1, max: 10, value: Math.max(1, Math.min(10, ADV.rs || 2)) }, row);
+  adqEl("div", { class: "adq-sep", text: "Which prompt?" }, card).style.marginTop = "4px";
+  var pick = adqPromptPicker(card, { remember: true });
+  adqEl("p", { class: "adq-sub", text: "A prompt you choose here stays in use for the whole batch (including the \u21bb buttons) until you change it." }, card);
+  var err = adqErr(card);
+  var foot = adqEl("div", { class: "adq-foot" }, card);
+  var cancel = adqEl("button", { text: "Cancel" }, foot); cancel.className = "secondary"; cancel.style.cssText = "width:auto;margin:0;"; cancel.onclick = adqClose;
+  var go = adqEl("button", { text: "Generate questions" }, foot); go.style.cssText = "width:auto;margin:0;";
+  go.onclick = async function () {
+    var n = adqNum(num, 1, 10); if (n === null) { adqSetErr("Enter a number from 1 to 10."); return; }
+    var p = pick.get(); if (!p.ok) { adqSetErr(p.msg); return; }
+    go.disabled = true; cancel.disabled = true; adqSetErr("Writing questions from the resume...");
+    try {
+      var got = await advGen(r, n, p.prompt, r.questions.map(function (q) { return q.text; }));
+      var added = 0;
+      got.forEach(function (x) { if (x && x.q && !adqHas(r, x.q)) { r.questions.push({ category: CAT_TC, text: x.q, custom: true, resume: true }); added++; } });
+      if (p.remember) adqRemember(p.prompt);
+      adqClose(); adqAfterChange(r);
+      resumeStatus("Added " + added + " resume question" + (added === 1 ? "" : "s") + " for " + r.name + (added < n ? " (you asked for " + n + ")." : "."));
+    } catch (e) { adqSetErr(e.message); go.disabled = false; cancel.disabled = false; }
+  };
+}
+
+// \u21bb on a resume question (Advanced tab): same prompt, default rules, or another prompt.
+function advRegenOpen(r, q) {
+  var cur = (ADV.prompt || "").trim();
+  var card = adqOpen("Regenerate this question", "A new question is written from " + r.name + "'s resume and replaces this one.");
+  var pick = adqPromptPicker(card, { same: cur ? "Use the same prompt as before (your own prompt: \u201c" + cur.replace(/\s+/g, " ").slice(0, 70) + (cur.length > 70 ? "..." : "") + "\u201d)" : "Use the same prompt as before (the default built-in rules)", remember: true });
+  var err = adqErr(card);
+  var foot = adqEl("div", { class: "adq-foot" }, card);
+  var cancel = adqEl("button", { text: "Cancel" }, foot); cancel.className = "secondary"; cancel.style.cssText = "width:auto;margin:0;"; cancel.onclick = adqClose;
+  var go = adqEl("button", { text: "Regenerate" }, foot); go.style.cssText = "width:auto;margin:0;";
+  go.onclick = async function () {
+    var p = pick.get(); if (!p.ok) { adqSetErr(p.msg); return; }
+    go.disabled = true; cancel.disabled = true; adqSetErr("Writing a new question...");
+    try {
+      var out = await advGen(r, 1, p.prompt, r.questions.map(function (x) { return x.text; }));
+      if (!out[0]) throw new Error("No question came back. Try again.");
+      q.text = out[0].q;
+      if (!p.same && p.remember) adqRemember(p.prompt);
+      adqClose(); adqAfterChange(r);
+    } catch (e) { adqSetErr(e.message); go.disabled = false; cancel.disabled = false; }
+  };
+}
+
+// \u21bb on a technical / cultural question: swap for another random one from the bank.
+function advSwapBank(r, q) {
+  var pool = adqBankFor(r, q.category);
+  if (!pool.length) { resumeStatus("No other " + advBadgeFor(q.category).toLowerCase() + " question is left in the bank for this role."); return; }
+  q.text = pool[Math.floor(Math.random() * pool.length)].question;
+  adqAfterChange(r);
+}
+document.addEventListener("keydown", function (e) { if (e.key === "Escape" && ADQ) adqClose(); });
+
+/* ---------- Candidate report for management (History > "Report"): expandable HTML + Save as PDF ---------- */
+// Read-only: it only reads data the Results view already loads. Nothing else on the page depends on it.
+function rpEsc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function rpUrl(u) { u = String(u || "").trim(); return /^https:\/\//i.test(u) ? u : ""; }
+function rpNl(s) { return rpEsc(s).replace(/\n/g, "<br>"); }
+
+function rpParseIntegrity(notes) {
+  var out = { head: "", reasons: [], context: [], other: [], timeline: "" };
+  var txt = String(notes || ""), cut = txt.search(/\n\s*Per-question timeline/i);
+  if (cut !== -1) { out.timeline = txt.slice(cut).replace(/^\s*Per-question timeline[^\n]*\n?/i, "").trim(); txt = txt.slice(0, cut); }
+  txt.split("\n").forEach(function (ln, i) {
+    ln = ln.trim(); if (!ln) return;
+    var m = /^\+(\d+)\s+(.*)$/.exec(ln);
+    if (/^Risk:/i.test(ln) && !out.head) out.head = ln;
+    else if (m) out.reasons.push({ w: parseInt(m[1], 10), text: m[2] });
+    else if (/^[\u2014\-]\s+/.test(ln)) out.context.push(ln.replace(/^[\u2014\-]\s+/, ""));
+    else if (!/^No integrity flags raised/i.test(ln)) out.other.push(ln);
+  });
+  return out;
+}
+
+function rpTranscriptHtml(t) {
+  return String(t || "").split("\n").map(function (ln) {
+    var m = /^([^:\n]{1,45}):\s?(.*)$/.exec(ln);
+    return m ? "<p><b>" + rpEsc(m[1]) + ":</b> " + rpEsc(m[2]) + "</p>" : (ln.trim() ? "<p>" + rpEsc(ln) + "</p>" : "");
+  }).join("");
+}
+
+function reportBuild(d, resumeText, hRow) {
+  var high = /^high$/i.test(String(d.integrityRisk || "")), risk = String(d.integrityRisk || "Not available");
+  var name = d.name || (hRow && hRow.name) || "Candidate", role = d.role || (hRow && hRow.role) || "";
+  var comm = (d.commScore === null || d.commScore === undefined || d.commScore === "") ? null : Number(d.commScore);
+  var tech = (d.techScore === null || d.techScore === undefined || d.techScore === "") ? null : Number(d.techScore);
+  var avg = (comm !== null && tech !== null && !isNaN(comm) && !isNaN(tech)) ? (Math.round((comm + tech) * 5) / 10) : null;
+  var dec = d.decision || "Awaiting analysis", dl = dec.toLowerCase();
+  var decCls = /move ahead|pass|shortlist|recommend/.test(dl) ? "good" : /reject|fail/.test(dl) ? "bad" : "mid";
+  var verdict = high ? "NOT CLEARED" : dec, vCls = high ? "bad" : decCls;
+  var vSub = high ? "Integrity risk is HIGH. No go-ahead is given until a person has reviewed the interview video and ID photo." : "";
+  var ig = rpParseIntegrity(d.integrityNotes);
+  var when = d.time || (hRow && hRow.sentOn) || "";
+  var company = typeof companyName === "function" ? companyName() : "Serigor";
+  var today = new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+  var video = rpUrl(d.video), idp = rpUrl(d.idPhoto);
+
+  function sec(title, body, open, id) { return '<details class="sec"' + (open ? " open" : "") + (id ? ' id="' + id + '"' : "") + "><summary>" + rpEsc(title) + '</summary><div class="body">' + body + "</div></details>"; }
+  function textBlock(t) { return t ? '<p class="txt">' + rpNl(t) + "</p>" : '<p class="muted">Not available.</p>'; }
+  function tile(label, value, cls) { return '<div class="tile ' + (cls || "") + '"><span>' + rpEsc(label) + "</span><b>" + rpEsc(value) + "</b></div>"; }
+
+  var flagRows = ig.reasons.map(function (r, i) {
+    var sev = r.w >= 3 ? "High" : r.w === 2 ? "Medium" : "Low";
+    return "<tr><td>" + (i + 1) + '</td><td class="sev ' + sev.toLowerCase() + '">' + sev.toUpperCase() + "</td><td>" + rpEsc(r.text) + "</td><td>+" + r.w + "</td></tr>";
+  }).join("");
+  var flagTable = ig.reasons.length
+    ? '<table><thead><tr><th style="width:36px">#</th><th style="width:90px">Severity</th><th>Red flag</th><th style="width:70px">Weight</th></tr></thead><tbody>' + flagRows + "</tbody></table>"
+    : '<p class="ok">No integrity flags were raised by the automatic checks.</p>';
+  var integrityBody =
+    (high ? '<div class="alert">HIGH INTEGRITY RISK. The score and assessments below are shown for information only and are not a clearance.</div>' : "") +
+    '<p class="txt"><b>Overall integrity risk: ' + rpEsc(risk) + "</b>" + (ig.head ? " &nbsp;<span class=\"muted\">(" + rpEsc(ig.head.replace(/^Risk:\s*\w+\s*/i, "").replace(/\.\s*A person must review.*$/i, "").replace(/^\(|\)$/g, "")) + ")</span>" : "") + "</p>" +
+    flagTable +
+    (d.cheatFlags ? '<h4>Browser flags</h4><p class="txt">' + rpNl(d.cheatFlags) + "</p>" : "") +
+    (ig.context.length ? "<h4>Context notes</h4><ul>" + ig.context.map(function (c) { return "<li>" + rpEsc(c) + "</li>"; }).join("") + "</ul>" : "") +
+    (ig.other.length ? '<p class="txt">' + rpNl(ig.other.join("\n")) + "</p>" : "") +
+    '<p class="fine">Integrity signals come from webcam, browser and speech analysis. They indicate risk only and are not proof of cheating. Review the video before a final decision.</p>';
+
+  var linkRows = [
+    ["Interview video", video ? '<a href="' + rpEsc(video) + '" target="_blank" rel="noopener noreferrer">Open interview video</a>' : '<span class="muted">Not available</span>'],
+    ["Identity photo (government-issued photo ID)", idp ? '<a href="' + rpEsc(idp) + '" target="_blank" rel="noopener noreferrer">Open ID photo</a>' : '<span class="muted">Not available</span>'],
+    ["Resume", resumeText ? '<a href="#sec-resume" onclick="openSec(\'sec-resume\')">Read the resume text (section below)</a>' : '<span class="muted">No resume on file</span>'],
+    ["Full transcript", d.transcript ? '<a href="#sec-transcript" onclick="openSec(\'sec-transcript\')">Read the transcript (section below)</a>' : '<span class="muted">Not available</span>']
+  ].map(function (x) { return "<tr><td>" + x[0] + "</td><td>" + x[1] + "</td></tr>"; }).join("");
+
+  var css = ":root{--ac:#1E3A8A;--soft:#EFF6FF;--ln:#CBD5E1}body.high{--ac:#B91C1C;--soft:#FEE2E2;--ln:#F87171}" +
+    "*{box-sizing:border-box}body{font-family:Inter,system-ui,Segoe UI,Arial,sans-serif;color:#1E293B;background:#F1F5F9;margin:0;padding:24px;line-height:1.5;font-size:14px}" +
+    ".page{max-width:900px;margin:0 auto;background:#fff;border-radius:12px;padding:28px 32px;box-shadow:0 4px 20px rgba(15,23,42,.1);border-top:8px solid var(--ac)}" +
+    "body.high .page{border:3px solid #B91C1C;border-top-width:10px}" +
+    ".bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:12px}.bar button{font:inherit;font-weight:600;padding:8px 14px;border-radius:8px;border:1px solid var(--ac);background:var(--ac);color:#fff;cursor:pointer}.bar button.alt{background:#fff;color:var(--ac)}" +
+    "h1{margin:0;font-size:26px;color:var(--ac)}.meta{color:#64748B;font-size:13px;margin:4px 0 14px}" +
+    ".flagbanner{background:#B91C1C;color:#fff;font-weight:800;text-align:center;padding:10px;border-radius:8px;margin:0 0 14px;letter-spacing:.3px}" +
+    ".verdict{border-radius:10px;padding:14px 18px;margin:12px 0;border:2px solid;display:flex;flex-direction:column;gap:2px}.verdict small{font-weight:600;opacity:.85}.verdict b{font-size:24px}" +
+    ".verdict.good{background:#DCFCE7;border-color:#16A34A;color:#14532D}.verdict.bad{background:#FEE2E2;border-color:#B91C1C;color:#7F1D1D}.verdict.mid{background:#FEF3C7;border-color:#D97706;color:#78350F}" +
+    ".tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}.tile{background:var(--soft);border:1px solid var(--ln);border-radius:10px;padding:10px 12px;text-align:center}.tile span{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.5px;color:#64748B}.tile b{font-size:21px;color:var(--ac)}" +
+    ".tile.good b{color:#15803D}.tile.bad b{color:#B91C1C}.tile.mid b{color:#B45309}body.high .tile{background:#FEE2E2;border-color:#F87171}body.high .tile b,body.high .tile span{color:#991B1B}" +
+    ".sec{border:1px solid var(--ln);border-radius:10px;margin:12px 0;overflow:hidden}.sec>summary{cursor:pointer;padding:11px 16px;font-weight:700;font-size:15px;background:var(--soft);color:var(--ac);list-style:none;display:flex;justify-content:space-between;align-items:center}" +
+    ".sec>summary::-webkit-details-marker{display:none}.sec>summary:after{content:'+';font-size:20px;line-height:1}.sec[open]>summary:after{content:'\\2212'}.body{padding:12px 16px 14px}" +
+    "body.high .sec>summary{background:#FEE2E2;color:#991B1B}body.high .sec{border-color:#F87171}" +
+    "table{width:100%;border-collapse:collapse;margin:8px 0;font-size:13.5px}th{background:var(--ac);color:#fff;text-align:left;padding:8px 10px}td{padding:8px 10px;border:1px solid var(--ln);vertical-align:top}" +
+    "body.high td{background:#FEE2E2;border-color:#F87171;color:#7F1D1D}body.high th{background:#B91C1C}" +
+    ".sev{font-weight:800}.sev.high{color:#B91C1C}.sev.medium{color:#C2410C}.sev.low{color:#64748B}td a{color:#1D4ED8;font-weight:600}body.high td a{color:#7F1D1D}" +
+    ".alert{background:#B91C1C;color:#fff;font-weight:700;padding:9px 12px;border-radius:8px;margin-bottom:10px}.ok{color:#15803D;font-weight:600}.muted{color:#94A3B8}.fine{font-size:12px;color:#64748B}" +
+    ".txt{margin:6px 0}h4{margin:12px 0 4px;color:var(--ac)}.tr p{margin:6px 0}.res{white-space:pre-wrap;font-size:13px}.foot{margin-top:18px;border-top:1px solid var(--ln);padding-top:8px;font-size:11.5px;color:#64748B;display:flex;justify-content:space-between;gap:10px}" +
+    "@page{size:A4;margin:14mm}@media print{body{background:#fff;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.page{box-shadow:none;border-radius:0;max-width:none;padding:0 4px}.bar{display:none}.sec,table,tr,.tile,.verdict{break-inside:avoid}.sec>summary:after,.sec[open]>summary:after{content:''}.sec{break-inside:auto}}";
+
+  var js = "function allSecs(o){document.querySelectorAll('details.sec').forEach(function(d){d.open=o})}" +
+    "function openSec(id){var e=document.getElementById(id);if(e)e.open=true}" +
+    "var _was=null;function beforeP(){_was=[].map.call(document.querySelectorAll('details.sec'),function(d){return d.open});allSecs(true)}" +
+    "function afterP(){if(_was)document.querySelectorAll('details.sec').forEach(function(d,i){d.open=_was[i]});_was=null}" +
+    "window.addEventListener('beforeprint',beforeP);window.addEventListener('afterprint',afterP);" +
+    "function savePdf(){beforeP();setTimeout(function(){window.print()},50)}" +
+    "function saveHtml(){allSecs(false);var h='<!DOCTYPE html>'+document.documentElement.outerHTML;var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([h],{type:'text/html'}));a.download=document.title+'.html';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500)}";
+
+  var body =
+    '<div class="page"><div class="bar"><button class="alt" onclick="allSecs(true)">Expand all</button><button class="alt" onclick="allSecs(false)">Collapse all</button><button class="alt" onclick="saveHtml()">Save as HTML</button><button onclick="savePdf()">Download PDF</button></div>' +
+    (high ? '<div class="flagbanner">\u26A0 FLAGGED: HIGH INTEGRITY RISK. MANUAL REVIEW REQUIRED</div>' : "") +
+    "<h1>Candidate Report: " + rpEsc(name) + "</h1>" +
+    '<div class="meta">' + [role, d.email || (hRow && hRow.email), when ? "Interview: " + when : "", "Session ID: " + (d.sessionId || "")].filter(Boolean).map(rpEsc).join(" &nbsp;|&nbsp; ") + "</div>" +
+    '<div class="verdict ' + vCls + '"><small>' + (high ? "Verdict" : "AI recommendation") + "</small><b>" + rpEsc(verdict) + "</b>" + (vSub ? "<small>" + rpEsc(vSub) + "</small>" : "") + "</div>" +
+    '<div class="tiles">' + tile("Communication", comm === null ? "n/a" : comm + " / 10") + tile("Technical", tech === null ? "n/a" : tech + " / 10") +
+      tile("Average score", avg === null ? "n/a" : avg + " / 10") + tile("Integrity risk", risk, /^low$/i.test(risk) ? "good" : high ? "bad" : "mid") + "</div>" +
+    (d.hasAnalysis ? "" : '<p class="alert" style="background:#D97706">The recording is in, but the AI analysis has not arrived yet. Re-download this report later for the full details.</p>') +
+    sec("Interview summary", textBlock(d.summary), true) +
+    sec(high ? "Decision rationale (information only: not a clearance)" : "Why this recommendation", (high ? '<p class="txt"><b>System assessment before the integrity check:</b> ' + rpEsc(dec) + "</p>" : "") + textBlock(d.decisionWhy), !high) +
+    sec("Communication assessment" + (comm === null ? "" : " (" + comm + "/10)"), textBlock(d.commReason), false) +
+    sec("Technical assessment" + (tech === null ? "" : " (" + tech + "/10)"), textBlock(d.techReason), false) +
+    sec("Red flags and integrity review", integrityBody, true, "sec-integrity") +
+    sec("Files and links", '<table><thead><tr><th style="width:42%">Item</th><th>Link</th></tr></thead><tbody>' + linkRows + '</tbody></table><p class="fine">Video and ID photo open in Google Drive. Viewers need access to your company Drive.</p>', true) +
+    (d.proctoring ? sec("Proctoring log", '<p class="res">' + rpEsc(d.proctoring) + "</p>", false) : "") +
+    (ig.timeline ? sec("Per-question integrity timeline", '<p class="res">' + rpEsc(ig.timeline) + "</p>", false) : "") +
+    (d.questions ? sec("Questions asked", '<p class="res">' + rpEsc(d.questions) + "</p>", false) : "") +
+    (d.transcript ? sec("Full transcript", '<div class="tr">' + rpTranscriptHtml(d.transcript) + "</div>", false, "sec-transcript") : "") +
+    (resumeText ? sec("Resume (text)", '<p class="res">' + rpEsc(resumeText) + "</p>", false, "sec-resume") : "") +
+    '<div class="foot"><span>' + rpEsc(company) + " AI Interview Report (Confidential)</span><span>Generated " + rpEsc(today) + "</span></div></div>";
+
+  return "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" +
+    rpEsc("Candidate Report - " + name + (role ? " - " + role : "")) + "</title><style>" + css + "</style></head><body class=\"" + (high ? "high" : "") + "\">" + body + "<script>" + js + "<\/script></body></html>";
+}
+
+async function historyReport(sessionId, name, linkEl) {
+  var win = null; try { win = window.open("", "_blank"); } catch (e) { win = null; }
+  if (win) { try { win.document.write("<p style=\"font-family:sans-serif;padding:24px\">Building the report for " + rpEsc(name) + "...</p>"); } catch (e) {} }
+  var old = linkEl ? linkEl.textContent : ""; if (linkEl) linkEl.textContent = "Report...";
+  try {
+    var d = await api({ action: "getInterviewResult", key: recruiterKey(), sessionId: sessionId });
+    var hRow = (typeof HIST !== "undefined" ? HIST : []).filter(function (h) { return h.sessionId === sessionId; })[0];
+    if (!d.completed) throw new Error("This candidate has not completed the interview yet.");
+    var resume = "";
+    if (hRow && hRow.hasResume) { try { var rr = await api({ action: "getSessionResume", key: recruiterKey(), sessionId: sessionId }); resume = rr.resume || ""; } catch (e) { resume = ""; } }
+    var html = reportBuild(d, resume, hRow);
+    if (win && !win.closed) { win.document.open(); win.document.write(html); win.document.close(); }
+    else { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([html], { type: "text/html" })); a.download = "Candidate Report - " + (d.name || name) + ".html"; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800); }
+  } catch (e) {
+    if (win && !win.closed) win.close();
+    alert("Could not build the report: " + e.message);
+  } finally { if (linkEl) linkEl.textContent = old; }
+}
+function histAddReportLink(cellEl, h) {
+  var a = document.createElement("a"); a.href = "#"; a.textContent = "Report"; a.title = "Management report (opens a page you can save as PDF)"; a.style.fontWeight = "700";
+  a.onclick = function (ev) { ev.preventDefault(); historyReport(h.sessionId, h.name, a); };
+  var first = cellEl.firstChild; var res = cellEl.querySelector("a");
+  if (res && res.nextSibling) { cellEl.insertBefore(a, res.nextSibling.nextSibling || null); cellEl.insertBefore(document.createTextNode(" "), a.nextSibling); }
+  else cellEl.insertBefore(a, first);
+}
+
+// "Generate report" button in the footer of the Results panel.
+function histAddReportButton(sessionId, name) {
+  var foot = document.getElementById("rs-d-foot"); if (!foot) return;
+  var b = document.createElement("button"); b.type = "button"; b.style.cssText = "width:auto;margin:0;"; b.textContent = "Generate report";
+  b.title = "Management report: expandable sections, Save as PDF";
+  b.onclick = function () { historyReport(sessionId, name, b); };
+  foot.appendChild(b);
+}
 
 /* ---------- fixed question set per job ---------- */
 function bulkMode() { if (ADV.on) return "random"; const r = document.querySelector('input[name="bulk-qmode"]:checked'); return r ? r.value : "random"; }
@@ -3795,7 +4175,7 @@ async function historyResults(sessionId, name) {
   try {
     const d = await api({ action: "getInterviewResult", key: recruiterKey(), sessionId: sessionId });
     const hRow = HIST.filter(function (h) { return h.sessionId === sessionId; })[0];
-    body.innerHTML = ""; body.appendChild(resultNode(d, hRow)); body.scrollTop = 0;
+    body.innerHTML = ""; body.appendChild(resultNode(d, hRow)); body.scrollTop = 0; if (d.completed && typeof histAddReportButton === "function") histAddReportButton(sessionId, name);
   } catch (e) { body.textContent = e.message; }
 }
 function resumeDrawerOpen(i) {
