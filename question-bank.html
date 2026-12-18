@@ -1185,6 +1185,7 @@ function showRecruiter() {
   document.getElementById("admin-change-view").classList.add("hidden");
   document.getElementById("recruiter-view").classList.remove("hidden");
   if (!recruiterReady) { recruiterReady = true; initRecruiterMode(); fetchCustomRoles().then(function (n) { if (n) refreshRoleUI(); }); }
+  if (typeof reportAutoRun === "function") reportAutoRun();
 }
 function adminGate() {
   let t = ""; try { t = sessionStorage.getItem("qbAdminToken") || ""; } catch (e) {}
@@ -3709,7 +3710,7 @@ function rpTranscriptHtml(t) {
   }).join("");
 }
 
-function reportBuild(d, resumeText, hRow) {
+function reportBuild(d, resumeText, hRow, resumeHtml) {
   var high = /^high$/i.test(String(d.integrityRisk || "")), risk = String(d.integrityRisk || "Not available");
   var name = d.name || (hRow && hRow.name) || "Candidate", role = d.role || (hRow && hRow.role) || "";
   var comm = (d.commScore === null || d.commScore === undefined || d.commScore === "") ? null : Number(d.commScore);
@@ -3748,7 +3749,7 @@ function reportBuild(d, resumeText, hRow) {
   var linkRows = [
     ["Interview video", video ? '<a href="' + rpEsc(video) + '" target="_blank" rel="noopener noreferrer">Open interview video</a>' : '<span class="muted">Not available</span>'],
     ["Identity photo (government-issued photo ID)", idp ? '<a href="' + rpEsc(idp) + '" target="_blank" rel="noopener noreferrer">Open ID photo</a>' : '<span class="muted">Not available</span>'],
-    ["Resume", resumeText ? '<a href="#sec-resume" onclick="openSec(\'sec-resume\')">Read the resume text (section below)</a>' : '<span class="muted">No resume on file</span>'],
+    ["Resume", (resumeText || resumeHtml) ? '<a href="#sec-resume" onclick="openSec(\'sec-resume\')">View the resume (section below)</a>' : '<span class="muted">No resume on file</span>'],
     ["Full transcript", d.transcript ? '<a href="#sec-transcript" onclick="openSec(\'sec-transcript\')">Read the transcript (section below)</a>' : '<span class="muted">Not available</span>']
   ].map(function (x) { return "<tr><td>" + x[0] + "</td><td>" + x[1] + "</td></tr>"; }).join("");
 
@@ -3770,6 +3771,7 @@ function reportBuild(d, resumeText, hRow) {
     "body.high td{background:#FEE2E2;border-color:#F87171;color:#7F1D1D}body.high th{background:#B91C1C}" +
     ".sev{font-weight:800}.sev.high{color:#B91C1C}.sev.medium{color:#C2410C}.sev.low{color:#64748B}td a{color:#1D4ED8;font-weight:600}body.high td a{color:#7F1D1D}" +
     ".alert{background:#B91C1C;color:#fff;font-weight:700;padding:9px 12px;border-radius:8px;margin-bottom:10px}.ok{color:#15803D;font-weight:600}.muted{color:#94A3B8}.fine{font-size:12px;color:#64748B}" +
+    ".orig img{max-width:100%;display:block;margin:0 auto 10px;border:1px solid var(--ln)}.orig .doc{font-size:13px}.orig table{font-size:12.5px}.orig td,.orig th{border:1px solid #CBD5E1;background:#fff!important;color:#1E293B!important}.orig th{background:#F1F5F9!important}" +
     ".txt{margin:6px 0}h4{margin:12px 0 4px;color:var(--ac)}.tr p{margin:6px 0}.res{white-space:pre-wrap;font-size:13px}.foot{margin-top:18px;border-top:1px solid var(--ln);padding-top:8px;font-size:11.5px;color:#64748B;display:flex;justify-content:space-between;gap:10px}" +
     "@page{size:A4;margin:14mm}@media print{body{background:#fff;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.page{box-shadow:none;border-radius:0;max-width:none;padding:0 4px}.bar{display:none}.sec,table,tr,.tile,.verdict{break-inside:avoid}.sec>summary:after,.sec[open]>summary:after{content:''}.sec{break-inside:auto}}";
 
@@ -3800,7 +3802,7 @@ function reportBuild(d, resumeText, hRow) {
     (ig.timeline ? sec("Per-question integrity timeline", '<p class="res">' + rpEsc(ig.timeline) + "</p>", false) : "") +
     (d.questions ? sec("Questions asked", '<p class="res">' + rpEsc(d.questions) + "</p>", false) : "") +
     (d.transcript ? sec("Full transcript", '<div class="tr">' + rpTranscriptHtml(d.transcript) + "</div>", false, "sec-transcript") : "") +
-    (resumeText ? sec("Resume (text)", '<p class="res">' + rpEsc(resumeText) + "</p>", false, "sec-resume") : "") +
+    ((resumeHtml || resumeText) ? sec(resumeHtml ? "Resume (original file)" : "Resume (text only: the original file is not stored)", resumeHtml ? '<div class="orig">' + resumeHtml + "</div>" : '<p class="res">' + rpEsc(resumeText) + "</p>", false, "sec-resume") : "") +
     '<div class="foot"><span>' + rpEsc(company) + " AI Interview Report (Confidential)</span><span>Generated " + rpEsc(today) + "</span></div></div>";
 
   return "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" +
@@ -3815,9 +3817,8 @@ async function historyReport(sessionId, name, linkEl) {
     var d = await api({ action: "getInterviewResult", key: recruiterKey(), sessionId: sessionId });
     var hRow = (typeof HIST !== "undefined" ? HIST : []).filter(function (h) { return h.sessionId === sessionId; })[0];
     if (!d.completed) throw new Error("This candidate has not completed the interview yet.");
-    var resume = "";
-    if (hRow && hRow.hasResume) { try { var rr = await api({ action: "getSessionResume", key: recruiterKey(), sessionId: sessionId }); resume = rr.resume || ""; } catch (e) { resume = ""; } }
-    var html = reportBuild(d, resume, hRow);
+    var rp = (hRow && hRow.hasResume) ? await rpResume(sessionId) : { text: "", html: "" };
+    var html = reportBuild(d, rp.text, hRow, rp.html);
     if (win && !win.closed) { win.document.open(); win.document.write(html); win.document.close(); }
     else { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([html], { type: "text/html" })); a.download = "Candidate Report - " + (d.name || name) + ".html"; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800); }
   } catch (e) {
@@ -3840,6 +3841,61 @@ function histAddReportButton(sessionId, name) {
   b.title = "Management report: expandable sections, Save as PDF";
   b.onclick = function () { historyReport(sessionId, name, b); };
   foot.appendChild(b);
+}
+
+// Opened from the Google Sheet: ...question-bank.html?report=SESSIONID. After the normal recruiter sign-in the report replaces this page.
+var RP_BUSY = false;
+function reportAutoRun() {
+  var sid = ""; try { sid = (new URLSearchParams(window.location.search).get("report") || "").trim(); } catch (e) { sid = ""; }
+  if (!sid || RP_BUSY || !/^[A-Za-z0-9_-]{1,40}$/.test(sid) || !adminToken) return;
+  RP_BUSY = true;
+  var bar = document.createElement("div");
+  bar.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:20000;background:#1E3A8A;color:#fff;padding:12px 16px;font:600 14px system-ui,sans-serif;text-align:center;";
+  bar.textContent = "Building the report for session " + sid + "..."; document.body.appendChild(bar);
+  (async function () {
+    try {
+      var d = await api({ action: "getInterviewResult", key: recruiterKey(), sessionId: sid });
+      if (!d.completed) throw new Error("This candidate has not completed the interview yet.");
+      var rp = await rpResume(sid);
+      var html = reportBuild(d, rp.text, null, rp.html);
+      document.open(); document.write(html); document.close();
+    } catch (e) {
+      RP_BUSY = false;
+      if (/sign in again|not signed in/i.test(e.message)) { bar.remove(); return; } // the normal sign-in screen takes over; this runs again after sign-in
+      bar.style.background = "#B91C1C"; bar.textContent = "Could not build the report: " + e.message;
+    }
+  })();
+}
+
+// The candidate's ORIGINAL resume file as report-ready HTML (PDF pages become images so they also print; Word is converted to readable HTML).
+async function rpRenderOriginal(name, buf) {
+  var nm = String(name || "").toLowerCase();
+  if (/\.pdf$/.test(nm)) {
+    await loadScriptOnce("https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js");
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+    var pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise, out = "", n = Math.min(pdf.numPages, 20);
+    for (var i = 1; i <= n; i++) {
+      var page = await pdf.getPage(i), vp = page.getViewport({ scale: 1.5 }), cv = document.createElement("canvas");
+      cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+      await page.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+      out += '<img alt="Resume page ' + i + '" src="' + cv.toDataURL("image/jpeg", 0.85) + '">';
+    }
+    if (pdf.numPages > n) out += '<p class="fine">Only the first ' + n + " of " + pdf.numPages + " pages are shown.</p>";
+    return out;
+  }
+  if (/\.docx$/.test(nm)) {
+    await loadScriptOnce("https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js");
+    var r = await window.mammoth.convertToHtml({ arrayBuffer: buf }), host = document.createElement("div"); cleanDocHtml(host, r.value);
+    return '<div class="doc">' + host.innerHTML + "</div>";
+  }
+  if (/\.(txt|md)$/.test(nm)) return '<p class="res">' + rpEsc(new TextDecoder().decode(buf)) + "</p>";
+  throw new Error("unsupported file type");
+}
+async function rpResume(sid) {
+  var out = { text: "", html: "" };
+  try { var f = await api({ action: "getResumeFile", key: recruiterKey(), sessionId: sid }); out.html = await rpRenderOriginal(f.name, b64ToBuf(f.data)); } catch (e) { out.html = ""; }
+  if (!out.html) { try { var rr = await api({ action: "getSessionResume", key: recruiterKey(), sessionId: sid }); out.text = rr.resume || ""; } catch (e2) { out.text = ""; } }
+  return out;
 }
 
 /* ---------- fixed question set per job ---------- */
