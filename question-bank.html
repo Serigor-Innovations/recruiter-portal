@@ -97,6 +97,9 @@
   .question-row button:hover { background: #FECACA; }
   .rules-list { text-align: left; max-width: 480px; margin: 20px auto; font-size: 14px; line-height: 1.9; color: #334155; }
   .rules-list li { margin-bottom: 6px; }
+  .rules-more { text-align:left; max-width:520px; margin:6px auto; font-size:13.5px; line-height:1.6; color:#CBD5E1; }
+  .rules-more h3 { font-size:15px; color:#fff; margin:16px 0 4px; }
+  .rules-more .rules-list { max-width:520px; font-size:13.5px; line-height:1.6; }
   .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .chip {
     padding: 8px 14px; border-radius: 20px; border: 1px solid #E2E8F0; background: #F8FAFC;
@@ -364,6 +367,22 @@
   .bulk-acts button.rmb { background:#FEE2E2; color:#B91C1C; }
   .bulk-q { background:#F8FAFC; }
   .bulk-qrow { display:flex; gap:8px; align-items:flex-start; margin-bottom:6px; }
+  .fu-wrap { flex:1; min-width:0; } .fu-wrap > textarea { width:100%; box-sizing:border-box; }
+  .fu-box { margin:4px 0 2px; font-size:12px; }
+  .fu-head { display:flex; gap:8px; align-items:center; color:#475569; font-weight:600; }
+  .fu-note { color:#B45309; font-weight:400; }
+  .fu-off .fu-row { opacity:.5; }
+  .fu-row { display:flex; gap:6px; align-items:center; margin:3px 0 3px 14px; }
+  .fu-row select.fu-sel { width:auto; margin:0; padding:4px 6px; font-size:12px; flex-shrink:0; }
+  .fu-row input.fu-txt { flex:1; min-width:120px; margin:0; padding:5px 8px; font-size:12.5px; }
+  .fu-row input.fu-kw { width:120px; margin:0; padding:5px 8px; font-size:12.5px; flex-shrink:0; }
+  .fu-x, .fu-add { width:auto; margin:0; padding:2px 9px; font-size:12px; flex-shrink:0; }
+  .fu-x { background:#FEE2E2; color:#B91C1C; }
+  .fu-add { margin:3px 0 2px 14px; background:#EEF2FF; color:#3730A3; }
+  .fu-warn { color:#B91C1C; margin-left:14px; }
+  .fu-chip { display:inline-block; margin-left:8px; padding:1px 7px; border-radius:10px; background:#EEF2FF; color:#3730A3; font-size:11px; font-weight:600; }
+  .fu-switch { display:flex; gap:8px; align-items:center; font-weight:400; font-size:13px; margin:8px 0 0; }
+  .fu-switch input { width:auto; margin:0; }
   .bulk-qrow textarea { flex:1; min-height:38px; resize:none; overflow:hidden; font-size:13px; padding:6px 8px; }
   .jd-state { padding:10px 12px; border-radius:8px; font-size:13px; font-weight:600; }
   .jd-state.ok { background:#F0FDF4; border:1px solid #BBF7D0; color:#166534; }
@@ -496,6 +515,7 @@
 
     <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">Job Role <button type="button" class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="openRoleModal()">+ Add job role</button></label>
     <select id="role-select"></select>
+    <label class="fu-switch" title="Follow-up questions are written by you under each question and asked depending on how the candidate answers"><input type="checkbox" id="fu-role-on" onchange="fuSaveRole(this.checked)"> Ask follow-up questions for this role <span class="hint" id="fu-role-msg" style="margin:0;"></span></label>
 
     <div class="mode-tabs hidden" id="mode-tabs">
       <button class="mode-tab active" id="tab-single" onclick="setMode('single')">Single candidate</button>
@@ -603,6 +623,7 @@
         <hr class="section-divider">
         <h2 style="font-size:16px; margin-top:16px;">2. Review</h2>
         <div class="hint" id="bulk-summary" style="margin-bottom:8px;"></div>
+        <label class="fu-switch"><input type="checkbox" id="fu-batch-on" onchange="fuSetBatch(this.checked)"> Ask follow-up questions in this batch <span class="hint" style="margin:0;">(this role's saved setting: <b id="fu-batch-def">off</b>). Follow-ups are the lines written under each question below.</span></label>
         <div class="hint hidden" id="bulk-fixed-note" style="margin:8px 0;"><b>Fixed question set:</b> every candidate in this batch gets the same questions in the same order. To change them, use &ldquo;Edit fixed question set&rdquo; above and prepare the batch again.</div>
         <div class="hint" id="bulk-edit-status" aria-live="polite" style="margin:4px 0;"></div>
         <div id="bulk-table"></div>
@@ -687,7 +708,7 @@
     <input type="text" id="access-password" placeholder="Format: XX-XXX-123456" style="text-align:center; max-width:320px; font-size:16px; margin:20px 0;"><br>
     <label style="font-weight:400; display:flex; align-items:flex-start; gap:8px; max-width:400px; margin:16px auto; text-align:left; font-size:13px; color:#94A3B8;">
       <input type="checkbox" id="consent-checkbox" style="width:auto; margin-top:2px;">
-      I consent to this session recording my webcam, microphone, and screen activity, and to automated checks of this session (where I look, my voice pitch and tone, objects such as a phone in view, and browser activity such as typing or added extensions). Only scores and a timeline are kept from these checks, not images, and they are shared with the hiring company, whose reviewers make the final decision. I also consent to a photo of me holding my government photo ID card being taken before the interview and stored securely by the hiring company so a person can confirm my identity.
+      I consent to this session recording my webcam, microphone and my entire computer screen (which I will be asked to share), and to automated checks of this session (where I look, how I speak: pace, pauses, voice pitch and tone, objects such as a phone in view, and browser activity such as typing or added extensions). Only scores and a timeline are kept from these automated checks, not images; the screen recording is saved together with the interview video. The results are shared with the hiring company, whose reviewers make the final decision. I also consent to a photo of me holding a government-issued photo ID card being taken before the interview and stored securely by the hiring company so a person can confirm my identity.
     </label>
     <label style="font-weight:400; display:flex; align-items:flex-start; gap:8px; max-width:400px; margin:16px auto; text-align:left; font-size:13px; color:#94A3B8;">
       <input type="checkbox" id="consent-checkbox-2" style="width:auto; margin-top:2px;">
@@ -710,7 +731,33 @@
       <li>This session is video and audio recorded and proctored end to end.</li>
       <li>Repeated flagged activity will be visibly logged and shared with the hiring team.</li>
     </ul>
-    <button onclick="startCamCheck()">I Understand — Continue to Camera Check</button>
+    <div class="rules-more">
+      <h3>Set up before you start</h3>
+      <ul class="rules-list" style="color:#CBD5E1;">
+        <li>Use a laptop or desktop with <b>Chrome or Edge</b>. Screen sharing is required and does not work on phones.</li>
+        <li>Sit in a <b>well-lit room</b> with the light in front of you, not behind you. Use a plain background and keep the room quiet.</li>
+        <li>Place the camera at eye level so your face and shoulders are clear, and stay in the picture the whole time.</li>
+        <li>Close every other app, window and browser tab. <b>Unplug or switch off any extra monitor.</b> Keep your phone silent and out of reach.</li>
+        <li>Be alone in the room. Nobody else may help you or speak during the interview.</li>
+        <li>Keep a <b>government-issued photo ID card</b> (for example a passport, driving licence or national ID card) ready. You will hold it next to your face for a photo.</li>
+        <li>When asked, share your <b>entire screen</b> (not a window or a tab) and keep sharing until the interview ends.</li>
+      </ul>
+      <h3>What we check, and why you should not try to get around it</h3>
+      <p>This interview is recorded and checked automatically, and a person reviews any session that is flagged. We look for the methods people most often use to get help in AI interviews:</p>
+      <ul class="rules-list" style="color:#CBD5E1;">
+        <li><b>AI answer tools</b> such as ChatGPT, Gemini, Claude or Copilot, interview-assistant apps and overlays, and browser extensions or side panels. We check the shared screen, window changes, picture-in-picture, added page elements and typing during the interview.</li>
+        <li><b>A second screen or device:</b> an extra monitor, a phone, notes or a book in view. We also track where your eyes and head turn. Looking at another screen shows up as a steady pattern.</li>
+        <li><b>Reading answers instead of speaking:</b> we compare your pace, pauses, pitch, tone and the length of your answers across the whole interview. Reading aloud sounds different from speaking naturally, and it shows.</li>
+        <li><b>Someone helping you</b>, including a second voice in the room.</li>
+        <li><b>Leaving the interview:</b> switching tabs, stopping the screen share or going out of view.</li>
+      </ul>
+      <p><b>Speak naturally.</b> It is fine to pause and think, or to say you don't know. These checks show risk to a human reviewer and are not proof by themselves, but flagged sessions can lead to your application being rejected.</p>
+    </div>
+    <label style="font-weight:400; display:flex; align-items:flex-start; gap:8px; max-width:480px; margin:16px auto; text-align:left; font-size:13px; color:#CBD5E1;">
+      <input type="checkbox" id="rules-ack" style="width:auto; margin-top:2px;" onchange="document.getElementById('rules-go').disabled = !this.checked">
+      I have read and understood the rules above. I will not use any assistance, and I understand my camera, microphone and entire screen are recorded and checked.
+    </label>
+    <button id="rules-go" onclick="startCamCheck()" disabled>I Understand — Continue to Camera Check</button>
   </div>
 
   <!-- ===================== CANDIDATE: CAMERA CHECK ===================== -->
@@ -729,7 +776,7 @@
     <div id="cc-msg" class="cc-msg" aria-live="polite"></div>
     <div id="cc-id" class="cc-id hidden">
       <h3>Step 2: Show your ID</h3>
-      <p>Hold your <b> any goverment photo id card</b> next to your face, facing the camera, so that your face and the card are both clear and the card details can be read. Then press <b>Take photo</b>. This photo is required to start.</p>
+      <p>Hold your <b>government-issued photo ID card</b> (for example a passport, driving licence or national ID card) next to your face, facing the camera, so that your face and the card are both clear and the card details can be read. Then press <b>Take photo</b>. This photo is required to start.</p>
       <button id="cc-snap" onclick="camCheckSnap()" style="max-width:320px;">Take photo</button>
       <div id="cc-prev-wrap" class="hidden">
         <img id="cc-prev" alt="Preview of your photo with your ID">
@@ -835,6 +882,7 @@
       </div>
     </div>
     <div class="qb-foot">
+      <label class="fu-switch hidden" id="fu-foot" style="margin:0 10px 0 0;"><input type="checkbox" id="fu-foot-on" onchange="fuSetBatch(this.checked)"> Ask follow-ups</label>
       <div class="grow" id="qb-foot-msg"></div>
       <button class="secondary" onclick="closeBank()">Cancel</button>
       <button id="qb-confirm" onclick="confirmSelection()">Confirm &amp; Generate Access</button>
@@ -1354,6 +1402,7 @@ async function openBank() {
 
   const btn = document.getElementById("open-bank-btn");
   btn.disabled = true; btn.textContent = "Loading question bank...";
+  try { await fuEnsure(); FU.batchOn = fuRoleDefault(); fuUi(false); } catch (e) {}
   try {
     // The bank may use the job title or the link key; the server accepts either.
     const data = await api({ action: "getQuestionBank", role: slug, roleLabel: role.label, key: recruiterKey() });
@@ -1444,12 +1493,12 @@ function makeCard(q, mode) {
     const refresh = function () { lab.style.display = (q.custom || q.text.trim() !== q.question) ? "flex" : "none"; };
     text.addEventListener("input", function () { q.text = text.value; refresh(); autosize(text); });
     refresh();
-    wrap.appendChild(text); wrap.appendChild(lab);
+    wrap.appendChild(text); fuAttach(q, text, "text", wrap, false); wrap.appendChild(lab);
     card.appendChild(wrap);
   } else {
     text = document.createElement("span");
     text.className = "qtext";
-    text.textContent = q.question;
+    text.textContent = fuMain(q.question); fuChip(text, q.question);
     card.appendChild(text);
   }
 
@@ -1498,7 +1547,7 @@ function startBankEdit(q, card) {
   const cancel = document.createElement("button"); cancel.className = "ed"; cancel.textContent = "Cancel";
   cancel.onclick = function () { renderBank(); };
   save.onclick = async function () {
-    const nt = ta.value.trim();
+    const nt = fuFull(ta).trim();
     if (!nt) { ta.focus(); return; }
     save.disabled = true; save.textContent = "Saving...";
     try {
@@ -1508,7 +1557,8 @@ function startBankEdit(q, card) {
       renderSelected();
     } catch (err) { save.disabled = false; save.textContent = "Save"; showBankMsg("Could not save: " + err.message); }
   };
-  card.appendChild(ta); card.appendChild(save); card.appendChild(cancel);
+  const bw = document.createElement("div"); bw.className = "qtext fu-wrap"; bw.appendChild(ta); card.appendChild(bw); fuAttach(q, ta, "question", bw, false);
+  card.appendChild(save); card.appendChild(cancel);
   autosize(ta); ta.addEventListener("input", function () { autosize(ta); });
   ta.focus();
 }
@@ -1562,6 +1612,7 @@ function renderSelected() {
     ? (cf + " Cultural Fit + " + (qbSelected.length - cf) + " Technical selected. These go to the AI interviewer in this order.")
     : "Select at least one question to continue.";
   document.getElementById("qb-confirm").disabled = !qbSelected.length;
+  try { document.getElementById("fu-foot").classList.toggle("hidden", !!(typeof bulkCtx !== "undefined" && bulkCtx)); document.getElementById("fu-foot-on").checked = FU.batchOn; } catch (e) {}
   renderBank();
   autosizeAll();
 }
@@ -1638,7 +1689,7 @@ async function confirmSelection() {
   btn.disabled = true; btn.textContent = "Generating...";
   try {
     const picked = qbSelected.map(qbById);
-    const questions = picked.map(function (q) { return q.text.trim(); });
+    const questions = picked.map(function (q) { return fuOut(q.text.trim()); });
     if (questions.some(function (t) { return !t; })) throw new Error("One of the selected questions is empty. Fill it in or cut it.");
     const toSave = picked.filter(function (q) { return q.save && q.text.trim() && (q.custom || q.text.trim() !== q.question); })
       .map(function (q) { return { role: qbPending.slug, category: q.category, question: q.text.trim(), group: q.category === CAT_TC ? (q.group || currentGroup()) : "" }; });
@@ -2094,6 +2145,7 @@ async function bulkPrepare() {
   const slug = document.getElementById("role-select").value;
   const role = ROLES[slug];
   const recEmail = document.getElementById("rec-email").value.trim();
+  try { await fuEnsure(); FU.batchOn = fuRoleDefault(); fuUi(false); } catch (e) {}
   if (!role || !isConfigured(role)) { bulkError("The ElevenLabs agent ID hasn't been added yet: paste it into QB_AGENT_ID near the top of this page's script."); return; }
   if (!recEmail) { bulkError("Please enter your email (for completion notifications) above."); return; }
   const parsed = parseCandidateText(document.getElementById("bulk-text").value || "");
@@ -2216,7 +2268,8 @@ function renderBulkTable() {
         const b = document.createElement("span"); b.className = "qb-badge " + (q.resume ? "rs" : q.category === CAT_CF ? "cf" : "tc"); b.textContent = q.resume ? "RESUME" : q.category === CAT_CF ? "CULTURE" : "TECH";
         const ta = document.createElement("textarea"); ta.value = q.text; ta.disabled = !bulk.created && !!bulk.fixed && !q.resume;
         ta.addEventListener("input", function () { q.text = ta.value; autosize(ta); if (bulk.created) { r.dirty = true; if (r._sv) r._sv.disabled = false; } });
-        row.appendChild(b); row.appendChild(ta);
+        const tw = document.createElement("div"); tw.className = "fu-wrap"; tw.appendChild(ta);
+        row.appendChild(b); row.appendChild(tw); fuAttach(q, ta, "text", tw, ta.disabled);
         if ((!bulk.created && (!bulk.fixed || q.resume)) || (bulk.created && r.questions.length > 1)) { const x = document.createElement("button"); x.className = "small rmb"; x.textContent = "\u2715"; x.title = "Remove this question"; x.style.cssText = "width:auto;margin:0;padding:4px 9px;"; x.onclick = function () { r.questions.splice(qi, 1); if (bulk.created) r.dirty = true; renderBulkTable(); }; row.appendChild(x); }
         if (q.resume && r.resume) { const rg = document.createElement("button"); rg.className = "small"; rg.textContent = "\u21bb"; rg.title = "Regenerate this question from the resume"; rg.style.cssText = "width:auto;margin:0;padding:4px 9px;"; rg.onclick = function () { if (ADV.on) advRegenOpen(r, q); else resumeRegen(r, q, rg); }; row.appendChild(rg); }
         if (ADV.on && !q.resume && (!q.custom || q.fromBank) && !bulk.advShared && !bulk.fixed) { const sw = document.createElement("button"); sw.className = "small"; sw.textContent = "\u21bb"; sw.title = "Swap for another random question from the bank"; sw.style.cssText = "width:auto;margin:0;padding:4px 9px;"; sw.onclick = function () { advSwapBank(r, q); }; row.appendChild(sw); }
@@ -2253,7 +2306,7 @@ async function bulkCreate() {
       recruiterEmail: document.getElementById("rec-email").value.trim(),
       jd: currentJdInfo().text,
       mode: (bulk.fixed || bulk.advShared) ? "fixed" : "random", advanced: !!ADV.on, link: roleLink(bulk.slug),
-      candidates: bulk.rows.map(function (r) { return { name: r.name, email: r.email, resume: r.resume || "", resumeQs: r.questions.filter(function (q) { return q.resume; }).length, questions: r.questions.map(function (q) { return q.text.trim(); }) }; })
+      candidates: bulk.rows.map(function (r) { return { name: r.name, email: r.email, resume: r.resume || "", resumeQs: r.questions.filter(function (q) { return q.resume; }).length, questions: r.questions.map(function (q) { return fuOut(q.text.trim()); }) }; })
     });
     (data.results || []).forEach(function (res) { const r = bulk.rows[res.index]; if (r) { r.id = res.sessionId; r.pass = res.passcode; } });
     if (bulk.rows.some(function (r) { return !r.pass; })) throw new Error("The server did not return a password for every candidate. Check the Sessions sheet.");
@@ -2467,9 +2520,10 @@ function launchInterview() {
       if (window.MediaRecorder && MediaRecorder.isTypeSupported("video/webm;codecs=vp8")) options.mimeType = "video/webm;codecs=vp8";
       mediaRecorder = new MediaRecorder(recMixStart(stream), options);
       mediaRecorder.ondataavailable = function (e) { if (e.data.size > 0) recordedChunks.push(e.data); };
-      mediaRecorder.onstop = function () { uploadVideoAssetToDrive(); };
+      mediaRecorder.onstop = function () { try { ScreenRec.stopRecording(); } catch (e) {} uploadVideoAssetToDrive(); };
       mediaRecorder.start(1000);
       interviewInProgress = true;
+      try { ScreenRec.record(); } catch (e) {}
 
       setupProctoring();
       setupVoiceDetection(stream);
@@ -2880,7 +2934,8 @@ async function uploadVideoAssetToDrive() {
     const finalizeData = JSON.parse(await finalizeRes.text());
     if (!finalizeData.success) throw new Error(finalizeData.error || "Finalize step failed");
 
-    statusEl.textContent = "Recording submitted successfully. You may close this tab.";
+    var scrMsg = ""; try { scrMsg = await ScreenRec.uploadAll(statusEl); } catch (e) { scrMsg = ""; }
+    statusEl.textContent = "Recording submitted successfully. You may close this tab." + (scrMsg ? " " + scrMsg : "");
     endBtn.textContent = "Interview Submitted \u2713";
     interviewInProgress = false;
     if (mediaStreamRef) mediaStreamRef.getTracks().forEach(function (t) { t.stop(); });
@@ -3006,19 +3061,22 @@ var Integrity = (function () {
   function classifyGaze(sm, base) {
     base = base || { yaw: 0, pitch: 0, horiz: 0, down: 0 };
     var dy = Math.abs(sm.yaw - base.yaw), dp = Math.abs(sm.pitch - base.pitch), dh = Math.abs(sm.horiz - base.horiz);
-    return { away: dy > 20 || dp > 18 || dh > 0.5, down: (sm.down - base.down) > 0.45 };
+    var away = dy > 20 || dp > 18 || dh > 0.5, dir = "0";
+    if (away) dir = dy > 14 ? (sm.yaw - base.yaw > 0 ? "R" : "L") : (dh > 0.5 ? (sm.horiz - base.horiz > 0 ? "A" : "B") : "0");   // L/R: head turned, A/B: eyes moved
+    return { away: away, down: (sm.down - base.down) > 0.45, dir: dir };
   }
 
   function encodeSeries(sec) { // sec: array of {a,d,p} (a,d fractions or null; p Hz)
-    var g = "", d = "", p = "";
+    var g = "", d = "", p = "", pv = "", sd = "";
     for (var i = 0; i < sec.length; i++) {
       var e = sec[i] || {};
       g += e.a == null ? "x" : String(Math.round(e.a * 9));
       d += e.d == null ? "x" : String(Math.round(e.d * 9));
       var h = Math.max(0, Math.min(255, Math.round((e.p || 0) / 2)));
       p += (h < 16 ? "0" : "") + h.toString(16);
+      pv += Math.max(0, Math.min(15, e.v || 0)).toString(16); sd += e.s || "0";
     }
-    return { gaze: g, down: d, pitch: p };
+    return { gaze: g, down: d, pitch: p, pv: pv, side: sd };
   }
 
   function rotFromMatrix(m) { // column-major 4x4 -> yaw/pitch degrees
@@ -3031,7 +3089,7 @@ var Integrity = (function () {
   // ---------- state ----------
   function fresh() {
     return {
-      t0: Math.floor(Date.now() / 1000), sec: [], cur: { a: [], d: [], p: [] },
+      t0: Math.floor(Date.now() / 1000), sec: [], cur: { a: [], d: [], p: [], sd: [] },
       client: { v: 1, gazeStatus: "starting", objStatus: "starting", pip: 0, devtools: 0, extScreen: false, ext: [], viewport: [], keys: { total: 0, bursts: [] }, objs: [] },
       timers: [], base: null, baseBuf: [], face: null, obj: null, an: null, ac: null,
       keyTimes: [], lastBurst: -99, fsAt: 0, vp0: null, devHits: 0, started: Date.now(), sent: 0, off: false
@@ -3040,9 +3098,18 @@ var Integrity = (function () {
   function now() { return Math.floor(Date.now() / 1000) - S.t0; }
 
   function tickSecond() {
-    var c = S.cur; S.cur = { a: [], d: [], p: [] };
+    var c = S.cur; S.cur = { a: [], d: [], p: [], sd: [] };
     var mean = function (x) { return x.length ? x.reduce(function (s, v) { return s + v; }, 0) / x.length : null; };
-    S.sec.push({ a: c.a.length ? mean(c.a) : null, d: c.d.length ? mean(c.d) : null, p: c.p.length >= 2 ? median(c.p) : 0 });
+    var aM = c.a.length ? mean(c.a) : null, side = "0";
+    if (aM !== null && aM >= 0.5 && c.sd.length) { // which way the eyes/head went this second (only when mostly looking away)
+      var cnt = {}; c.sd.forEach(function (k) { if (k !== "0") cnt[k] = (cnt[k] || 0) + 1; });
+      var top = Object.keys(cnt).sort(function (x, y) { return cnt[y] - cnt[x]; })[0];
+      if (top && cnt[top] >= c.sd.length * 0.5) side = top;
+    }
+    var pvv = 0;
+    if (c.p.length >= 3) { var stv = c.p.map(function (h) { return 12 * Math.log(h / 100) / Math.LN2; }), mu = stv.reduce(function (a, b) { return a + b; }, 0) / stv.length;
+      pvv = Math.min(15, Math.round(Math.sqrt(stv.reduce(function (a, b) { return a + (b - mu) * (b - mu); }, 0) / (stv.length - 1)) * 4)); }
+    S.sec.push({ a: aM, d: c.d.length ? mean(c.d) : null, p: c.p.length >= 2 ? median(c.p) : 0, s: side, v: pvv });
   }
 
   // ---------- Phase 2: gaze ----------
@@ -3085,7 +3152,7 @@ var Integrity = (function () {
                 }
               } else {
                 var c = classifyGaze(sm, S.base);
-                S.cur.a.push(c.away ? 1 : 0); S.cur.d.push(c.down ? 1 : 0);
+                S.cur.a.push(c.away ? 1 : 0); S.cur.d.push(c.down ? 1 : 0); S.cur.sd.push(c.dir);
               }
             }
           }
@@ -3195,8 +3262,8 @@ var Integrity = (function () {
     var c = S.client;
     var body = JSON.stringify({
       action: "saveIntegrity", sessionId: sessionData.id,
-      client: { gazeStatus: c.gazeStatus, objStatus: c.objStatus, durationSec: now(), pip: c.pip, devtools: c.devtools, extScreen: c.extScreen, ext: c.ext, viewport: c.viewport, keys: c.keys, objs: c.objs },
-      series: { t0: S.t0, gaze: enc.gaze, down: enc.down, pitch: enc.pitch }
+      client: { gazeStatus: c.gazeStatus, objStatus: c.objStatus, durationSec: now(), pip: c.pip, devtools: c.devtools, extScreen: c.extScreen, ext: c.ext, viewport: c.viewport, keys: c.keys, objs: c.objs, idCard: window.__qbIdCard || "", screen: (typeof ScreenRec !== "undefined" ? ScreenRec.state() : null) },
+      series: { t0: S.t0, gaze: enc.gaze, down: enc.down, pitch: enc.pitch, pv: enc.pv, side: enc.side }
     });
     try { fetch(GOOGLE_SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: body, keepalive: body.length < 60000 }).catch(function () {}); } catch (e) {}
   }
@@ -3223,7 +3290,7 @@ var Integrity = (function () {
       try { S.face && S.face.close(); S.obj && S.obj.close(); S.ac && S.ac.close(); } catch (e) {}
     } catch (e) {}
   }
-  return { start: start, finish: finish, _t: { detectPitch: detectPitch, classifyGaze: classifyGaze, encodeSeries: encodeSeries, rotFromMatrix: rotFromMatrix } };
+  return { start: start, finish: finish, _t: { detectPitch: detectPitch, classifyGaze: classifyGaze, encodeSeries: encodeSeries, rotFromMatrix: rotFromMatrix, fresh: fresh, tick: tickSecond, setS: function (v) { S = v; }, getS: function () { return S; } } };
 })();
 </script>
 
@@ -3748,6 +3815,7 @@ function reportBuild(d, resumeText, hRow, resumeHtml) {
 
   var linkRows = [
     ["Interview video", video ? '<a href="' + rpEsc(video) + '" target="_blank" rel="noopener noreferrer">Open interview video</a>' : '<span class="muted">Not available</span>'],
+    ["Screen recording", (d.screen && d.screen.length) ? d.screen.map(function (u, i) { return rpUrl(u) ? '<a href="' + rpEsc(rpUrl(u)) + '" target="_blank" rel="noopener noreferrer">Open screen recording' + (d.screen.length > 1 ? " (part " + (i + 1) + ")" : "") + "</a>" : ""; }).filter(Boolean).join(" &nbsp; ") : '<span class="muted">Not available</span>'],
     ["Identity photo (government-issued photo ID)", idp ? '<a href="' + rpEsc(idp) + '" target="_blank" rel="noopener noreferrer">Open ID photo</a>' : '<span class="muted">Not available</span>'],
     ["Resume", (resumeText || resumeHtml) ? '<a href="#sec-resume" onclick="openSec(\'sec-resume\')">View the resume (section below)</a>' : '<span class="muted">No resume on file</span>'],
     ["Full transcript", d.transcript ? '<a href="#sec-transcript" onclick="openSec(\'sec-transcript\')">Read the transcript (section below)</a>' : '<span class="muted">Not available</span>']
@@ -3897,6 +3965,337 @@ async function rpResume(sid) {
   if (!out.html) { try { var rr = await api({ action: "getSessionResume", key: recruiterKey(), sessionId: sid }); out.text = rr.resume || ""; } catch (e2) { out.text = ""; } }
   return out;
 }
+
+/* ---------- ID card check (on this device only; nothing is sent anywhere) ---------- */
+// Looks for a card-shaped rectangle (printed card or passport page) near the face: straight edges on 3 or 4 sides,
+// roughly credit-card proportions, with printed detail inside. It is a prompt for the candidate, not proof.
+// img: {data:Uint8ClampedArray RGBA, width, height}; face: {x0,x1,y0,y1} as fractions of the picture.
+function qbDetectIdCard(img, face) {
+  var SW = 240, k = SW / img.width, W = SW, H = Math.max(40, Math.round(img.height * k));
+  // 1) grayscale at 240 px wide (box average)
+  var G = new Float32Array(W * H), sx = img.width / W, sy = img.height / H, x, y;
+  for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+    var px = Math.min(img.width - 1, Math.floor(x * sx + sx / 2)), py = Math.min(img.height - 1, Math.floor(y * sy + sy / 2)), o = (py * img.width + px) * 4;
+    G[y * W + x] = 0.299 * img.data[o] + 0.587 * img.data[o + 1] + 0.114 * img.data[o + 2];
+  }
+  // light blur to calm sensor noise
+  var B = new Float32Array(W * H);
+  for (y = 1; y < H - 1; y++) for (x = 1; x < W - 1; x++) { var i = y * W + x; B[i] = (G[i] * 4 + G[i - 1] * 2 + G[i + 1] * 2 + G[i - W] * 2 + G[i + W] * 2 + G[i - W - 1] + G[i - W + 1] + G[i + W - 1] + G[i + W + 1]) / 16; }
+  // 2) Sobel magnitude, keep the strongest edges
+  var M = new Float32Array(W * H), vals = [];
+  for (y = 1; y < H - 1; y++) for (x = 1; x < W - 1; x++) {
+    var j = y * W + x, gx = -B[j - W - 1] - 2 * B[j - 1] - B[j + W - 1] + B[j - W + 1] + 2 * B[j + 1] + B[j + W + 1],
+        gy = -B[j - W - 1] - 2 * B[j - W] - B[j - W + 1] + B[j + W - 1] + 2 * B[j + W] + B[j + W + 1];
+    M[j] = Math.sqrt(gx * gx + gy * gy); vals.push(M[j]);
+  }
+  vals.sort(function (a, b) { return a - b; });
+  var T = Math.max(40, vals[Math.floor(vals.length * 0.86)]);
+  var E0 = new Uint8Array(W * H); for (var q = 0; q < E0.length; q++) E0[q] = M[q] >= T ? 1 : 0;
+  // 3) face region (kept out of the line search) and the zone where a held card is expected
+  var f = face || { x0: .35, x1: .65, y0: .15, y1: .6 }, fw = f.x1 - f.x0, fh = f.y1 - f.y0, fcx = (f.x0 + f.x1) / 2, fcy = (f.y0 + f.y1) / 2;
+  var mx0 = Math.max(0, (f.x0 - 0.1 * fw) * W), mx1 = Math.min(W, (f.x1 + 0.1 * fw) * W), my0 = Math.max(0, (f.y0 - 0.45 * fh) * H), my1 = Math.min(H, (f.y1 + 0.25 * fh) * H);
+  var best = null, angles = [0, -4, 4, -8, 8, -12, 12];
+  for (var ai = 0; ai < angles.length; ai++) {
+    var th = angles[ai] * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th), cx = W / 2, cy = H / 2;
+    var E = E0;
+    if (angles[ai] !== 0) { // rotate the edge map so a tilted card becomes axis aligned
+      E = new Uint8Array(W * H);
+      for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+        var ox = Math.round(cs * (x - cx) + sn * (y - cy) + cx), oy = Math.round(-sn * (x - cx) + cs * (y - cy) + cy);
+        if (ox >= 0 && ox < W && oy >= 0 && oy < H) E[y * W + x] = E0[oy * W + ox];
+      }
+    }
+    var rect = rectIn(E, th, cx, cy);
+    if (rect && (!best || rect.score > best.score)) best = rect;
+  }
+  function inFaceMask(px, py) { return px >= mx0 && px <= mx1 && py >= my0 && py <= my1; }
+  function runs(E, horizontal) { // long straight edge runs (gaps up to 2 px, 1 px thick tolerance)
+    var out = [], L = horizontal ? W : H, N = horizontal ? H : W, minLen = horizontal ? 0.14 * W : 0.07 * W;
+    for (var a = 1; a < N - 1; a++) {
+      var start = -1, gap = 0, last = -1;
+      for (var b = 0; b <= L; b++) {
+        var on = 0;
+        if (b < L) {
+          for (var d = -1; d <= 1 && !on; d++) { var yy = horizontal ? a + d : b, xx = horizontal ? b : a + d; if (E[yy * W + xx]) on = 1; }
+        }
+        if (on) { if (start < 0) start = b; last = b; gap = 0; }
+        else if (start >= 0) { gap++; if (gap > 2 || b === L) { if (last - start + 1 >= minLen) out.push({ p: a, a: start, b: last }); start = -1; gap = 0; } }
+      }
+    }
+    return out;
+  }
+  function merge(list) { // collapse neighbouring rows/columns of the same line
+    list.sort(function (u, v) { return u.p - v.p || u.a - v.a; });
+    var out = [];
+    list.forEach(function (r) {
+      var m = out.length ? out[out.length - 1] : null;
+      if (m && r.p - m.p <= 3 && Math.min(m.b, r.b) - Math.max(m.a, r.a) > 0.5 * Math.min(m.b - m.a, r.b - r.a)) { m.a = Math.min(m.a, r.a); m.b = Math.max(m.b, r.b); m.p2 = r.p; }
+      else out.push({ p: r.p, a: r.a, b: r.b, p2: r.p });
+    });
+    return out;
+  }
+  function rectIn(E, th, cx, cy) {
+    var Hs = merge(runs(E, true)), Vs = merge(runs(E, false)), best = null;
+    for (var i = 0; i < Hs.length; i++) for (var j = i + 1; j < Hs.length; j++) {
+      var t = Hs[i], b = Hs[j], h = b.p - t.p;
+      if (h < 0.07 * W || h > 0.45 * W) continue;
+      var xa = Math.max(t.a, b.a), xb = Math.min(t.b, b.b), w = xb - xa;
+      if (w < 0.14 * W) continue;
+      var asp = w / h; if (asp < 1.2 || asp > 1.95) continue;
+      var vl = 0, vr = 0, bestL = 0, bestR = 0;
+      for (var m = 0; m < Vs.length; m++) {
+        var v = Vs[m], ov = Math.min(v.b, b.p + 3) - Math.max(v.a, t.p - 3);
+        if (ov < 0.6 * h) continue;
+        if (Math.abs(v.p - xa) <= 5 && ov > bestL) { bestL = ov; vl = 1; }
+        if (Math.abs(v.p - xb) <= 5 && ov > bestR) { bestR = ov; vr = 1; }
+      }
+      if (vl + vr < 1) continue;
+      // position back in picture coordinates
+      var mx = (xa + xb) / 2, my = (t.p + b.p) / 2;
+      var ux = Math.cos(-th) * (mx - cx) + Math.sin(-th) * (my - cy) + cx, uy = -Math.sin(-th) * (mx - cx) + Math.cos(-th) * (my - cy) + cy;
+      if (inFaceMask(ux, uy)) continue;
+      var nx = ux / W, ny = uy / H;
+      if (Math.abs(nx - fcx) > Math.max(0.55, 2.2 * fw) || ny < f.y0 - 0.3 * fh || ny > Math.min(1, f.y1 + 1.6 * fh)) continue; // near the face only
+      // printed detail inside the card: edges inside, and not just a blank panel
+      var inside = 0, area = 0;
+      for (var yy = t.p + 3; yy < b.p - 2; yy++) for (var xx = xa + 3; xx < xb - 2; xx++) { area++; if (E[yy * W + xx]) inside++; }
+      var dens = area ? inside / area : 0;
+      if (dens < 0.02 || dens > 0.45) continue;
+      var score = (2 + vl + vr) + Math.min(1, dens * 8) + Math.min(1, w / (0.3 * W));
+      if (!best || score > best.score) best = { score: score, w: w / W, h: h / W, dens: dens, sides: 2 + vl + vr, angle: th * 180 / Math.PI };
+    }
+    return best;
+  }
+  return { ok: !!(best && best.score >= 4.2), score: best ? Math.round(best.score * 100) / 100 : 0, info: best || null };
+}
+
+/* ---------- Screen recording: the candidate shares the ENTIRE screen; it is recorded with the interview ---------- */
+var ScreenRec = (function () {
+  var st = { mode: "none", stops: 0, multi: false }, active = null, segs = [], closing = false, uploaded = false, banner = null;
+  function stateOut() { return { mode: st.mode, stops: st.stops }; }
+  function mime() { return (window.MediaRecorder && MediaRecorder.isTypeSupported("video/webm;codecs=vp8")) ? "video/webm;codecs=vp8" : ""; }
+
+  // Asks the browser to share the entire screen. Resolves {ok, msg}. Must be called from a click.
+  async function begin() {
+    if (active) return { ok: true };
+    try { if (window.screen && window.screen.isExtended) st.multi = true; } catch (e) {}
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia || !window.MediaRecorder) { st.mode = "unsupported"; return { ok: true }; }
+    var stream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: "monitor", frameRate: { ideal: 3, max: 5 }, width: { max: 1280 }, height: { max: 720 } }, audio: false,
+        selfBrowserSurface: "exclude", surfaceSwitching: "exclude", monitorTypeSurfaces: "include" });
+    } catch (e) {
+      st.mode = "denied";
+      return { ok: false, msg: "Screen sharing is required for this interview. Press Start Interview again and, in the window that opens, choose \u201cEntire screen\u201d, select your screen and press Share." };
+    }
+    var tr = stream.getVideoTracks()[0], set = (tr && tr.getSettings && tr.getSettings()) || {}, surf = set.displaySurface || "";
+    if (surf && surf !== "monitor") {
+      try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+      st.mode = surf === "window" ? "window" : "browser";
+      return { ok: false, msg: "You shared a " + (surf === "window" ? "window" : "browser tab") + ". Please press Start Interview again and choose \u201cEntire screen\u201d, not a window or a tab." };
+    }
+    st.mode = surf === "monitor" ? "monitor" : "unknown";
+    active = stream;
+    tr.addEventListener("ended", function () { onEnded(stream); });
+    return { ok: true };
+  }
+
+  function newSegment(stream) {
+    var seg = { stream: stream, chunks: [], rec: null, stopped: null, uploaded: false };
+    try {
+      var o = { videoBitsPerSecond: 120000 }, m = mime(); if (m) o.mimeType = m;
+      seg.rec = new MediaRecorder(stream, o);
+      seg.rec.ondataavailable = function (e) { if (e.data && e.data.size > 0) seg.chunks.push(e.data); };
+      seg.stopped = new Promise(function (res) { seg.rec.onstop = res; });
+      seg.rec.start(2000);
+    } catch (e) { seg.rec = null; seg.stopped = Promise.resolve(); }
+    segs.push(seg); return seg;
+  }
+  function record() { if (active && !segs.length) newSegment(active); }
+
+  function onEnded(stream) {
+    if (closing) return;
+    if (stream === active) { active = null; st.stops++; showBanner(); }
+    var s = segs.filter(function (x) { return x.stream === stream; })[0];
+    if (s && s.rec && s.rec.state !== "inactive") { try { s.rec.stop(); } catch (e) {} }
+  }
+  function showBanner() {
+    if (banner || closing || typeof interviewInProgress === "undefined" || !interviewInProgress) return;
+    banner = document.createElement("div");
+    banner.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:30000;background:#B91C1C;color:#fff;padding:10px 14px;font:600 14px system-ui,sans-serif;text-align:center;";
+    banner.appendChild(document.createTextNode("Screen sharing stopped. This is recorded. Please share your entire screen again. "));
+    var b = document.createElement("button"); b.textContent = "Share screen again"; b.style.cssText = "width:auto;margin:0 0 0 8px;padding:5px 12px;border-radius:6px;border:0;font-weight:700;cursor:pointer;";
+    b.onclick = async function () { var r = await begin(); if (r.ok && active) { newSegment(active); banner.remove(); banner = null; } else if (!r.ok) { b.textContent = "Try again"; } };
+    banner.appendChild(b); document.body.appendChild(banner);
+  }
+
+  function stopRecording() {
+    closing = true;
+    segs.forEach(function (s) { if (s.rec && s.rec.state !== "inactive") { try { s.rec.stop(); } catch (e) {} } });
+    if (banner) { banner.remove(); banner = null; }
+  }
+
+  function blobToB64(b) { return new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(String(fr.result).split(",")[1] || ""); }; fr.onerror = rej; fr.readAsDataURL(b); }); }
+  // Uploads every part with the same chunk mechanism as the interview video, then closes the share. Never throws.
+  async function uploadAll(statusEl) {
+    var fail = "";
+    if (uploaded) return fail;
+    try {
+      stopRecording();
+      await Promise.all(segs.map(function (s) { return s.stopped; }));
+      var part = 0;
+      for (var si = 0; si < segs.length; si++) {
+        var s = segs[si]; if (s.uploaded || !s.chunks.length) continue;
+        part++;
+        var blob = new Blob(s.chunks, { type: "video/webm" }), total = Math.ceil(blob.size / CHUNK_SIZE_BYTES) || 1;
+        var fn = "Screen_" + String(sessionData.id).replace(/[^A-Za-z0-9]/g, "") + "_" + Date.now() + "_p" + part + ".webm";
+        for (var i = 0; i < total; i++) {
+          if (statusEl) statusEl.textContent = "Uploading screen recording... (" + (i + 1) + "/" + total + ") Please don't close this tab.";
+          var data = await blobToB64(blob.slice(i * CHUNK_SIZE_BYTES, Math.min((i + 1) * CHUNK_SIZE_BYTES, blob.size)));
+          var r = await fetch(GOOGLE_SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "uploadChunk", sessionId: sessionData.id, filename: fn, chunkIndex: i, totalChunks: total, data: data }) });
+          var j = JSON.parse(await r.text()); if (!j.success) throw new Error(j.error || "chunk failed");
+        }
+        var fr = await fetch(GOOGLE_SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "finalizeScreenUpload", sessionId: sessionData.id, filename: fn, totalChunks: total, part: part, surface: st.mode }) });
+        var fj = JSON.parse(await fr.text()); if (!fj.success) throw new Error(fj.error || "finalize failed");
+        s.uploaded = true;
+      }
+      uploaded = true;
+    } catch (e) { fail = "The screen recording could not be uploaded (" + (e && e.message ? e.message : "network problem") + "); the interview itself is saved."; }
+    try { segs.forEach(function (s) { s.stream.getTracks().forEach(function (t) { t.stop(); }); }); if (active) active.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    return fail;
+  }
+  return { begin: begin, record: record, stopRecording: stopRecording, uploadAll: uploadAll, state: stateOut, _st: st };
+})();
+
+/* ---------- follow-up questions (pre-written only) ----------
+   A follow-up lives as a plain line under its question:   [IF YES] follow-up text
+   so it is stored, shown and sent to the interviewer exactly like the question text. */
+var FU = { batchOn: false, roles: {}, loaded: false, loading: false };
+var FU_RE = /^\s*\[IF ([^\]]{1,80})\]\s*(.+)$/i;
+var FU_MAX = 4, FU_LEN = 160;
+function fuParse(str) {
+  var main = [], fu = [];
+  String(str || "").split(/\r?\n/).forEach(function (l) {
+    var m = FU_RE.exec(l);
+    if (m) fu.push({ c: m[1].trim().toUpperCase().replace(/\s+/g, " "), t: m[2].trim() }); else main.push(l);
+  });
+  return { main: main.join("\n").trim(), fu: fu };
+}
+function fuCompose(main, fu) {
+  main = String(main || "").replace(/\r/g, "").trim();
+  if (!main) return "";
+  var out = [main];
+  (fu || []).forEach(function (f) {
+    var t = String(f.t || "").replace(/\s+/g, " ").trim(), c = String(f.c || "").replace(/[\[\]]/g, "").trim().toUpperCase();
+    if (t && c) out.push("[IF " + c + "] " + t.slice(0, FU_LEN));
+  });
+  return out.join("\n");
+}
+function fuMain(str) { return fuParse(str).main; }
+function fuCount(str) { return fuParse(str).fu.length; }
+// what leaves the page: the follow-ups only when they are switched on
+function fuOut(str) { var p = fuParse(str); return FU.batchOn ? fuCompose(p.main, p.fu) : p.main; }
+function fuFull(ta) { return ta && ta._fuFull ? ta._fuFull() : (ta ? ta.value : ""); }
+
+var FU_TYPES = [["YES", "If the answer is yes"], ["NO", "If the answer is no"], ["VAGUE", "If the answer is vague or very short"], ["MENTIONS", "If the answer mentions\u2026"], ["ANY", "After any answer"]];
+function fuCondType(c) {
+  if (c === "YES" || c === "NO" || c === "VAGUE") return { k: c, kw: "" };
+  if (c === "ANY ANSWER") return { k: "ANY", kw: "" };
+  var m = /^ANSWER MENTIONS\s+(.+)$/.exec(c); if (m) return { k: "MENTIONS", kw: m[1] };
+  return { k: "OTHER", kw: c };
+}
+function fuCondBuild(k, kw) {
+  if (k === "ANY") return "ANY ANSWER";
+  if (k === "MENTIONS") return "ANSWER MENTIONS " + (String(kw || "").trim().toUpperCase() || "\u2026");
+  if (k === "OTHER") return String(kw || "").trim().toUpperCase();
+  return k;
+}
+function fuEl(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+
+// Puts the follow-up editor under a question's textarea. The textarea then holds only the question itself.
+function fuAttach(q, ta, key, host, ro) {
+  var list = fuParse(q[key] || "").fu, p0 = fuParse(q[key] || "");
+  ta.value = p0.main;
+  var box = fuEl("div", "fu-box"); host.appendChild(box);
+  function full() { return fuCompose(ta.value, list); }
+  ta._fuFull = full;
+  ta.addEventListener("input", function () { q[key] = full(); warn(); });
+  function changed() { ta.dispatchEvent(new Event("input")); }
+  var warnEl = null;
+  function warn() { if (warnEl) warnEl.textContent = full().length > 950 ? "Too long (" + full().length + " of 1000 characters): shorten the question or its follow-ups." : ""; }
+  function render() {
+    box.innerHTML = ""; box.classList.toggle("fu-off", !FU.batchOn && list.length > 0);
+    if (!list.length && ro) return;
+    var head = fuEl("div", "fu-head");
+    head.appendChild(fuEl("span", "fu-title", "\u21b3 Follow-ups" + (list.length ? " (" + list.length + ")" : "")));
+    if (list.length && !FU.batchOn) head.appendChild(fuEl("span", "fu-note", "switched off, so these will not be asked"));
+    box.appendChild(head);
+    list.forEach(function (f, i) {
+      var row = fuEl("div", "fu-row"), ct = fuCondType(f.c);
+      var sel = document.createElement("select"); sel.className = "fu-sel"; sel.disabled = !!ro;
+      FU_TYPES.concat(ct.k === "OTHER" ? [["OTHER", "Other condition"]] : []).forEach(function (o) { var op = document.createElement("option"); op.value = o[0]; op.textContent = o[1]; if (o[0] === ct.k) op.selected = true; sel.appendChild(op); });
+      row.appendChild(sel);
+      var kw = null;
+      if (ct.k === "MENTIONS" || ct.k === "OTHER") {
+        kw = document.createElement("input"); kw.type = "text"; kw.className = "fu-kw"; kw.value = ct.kw === "\u2026" ? "" : ct.kw; kw.disabled = !!ro; kw.maxLength = 40;
+        kw.placeholder = ct.k === "MENTIONS" ? "word or topic" : "condition";
+        kw.oninput = function () { f.c = fuCondBuild(ct.k, kw.value); changed(); };
+        row.appendChild(kw);
+      }
+      sel.onchange = function () { f.c = fuCondBuild(sel.value, ""); changed(); render(); if (sel.value === "MENTIONS") { var k = box.querySelectorAll(".fu-kw")[0]; var rows = box.querySelectorAll(".fu-row"); var kk = rows[i] && rows[i].querySelector(".fu-kw"); if (kk) kk.focus(); } };
+      var tx = document.createElement("input"); tx.type = "text"; tx.className = "fu-txt"; tx.value = f.t; tx.maxLength = FU_LEN; tx.disabled = !!ro;
+      tx.placeholder = "The follow-up question to ask";
+      tx.oninput = function () { f.t = tx.value; changed(); };
+      row.appendChild(tx);
+      if (!ro) { var rm = fuEl("button", "fu-x", "\u2715"); rm.type = "button"; rm.title = "Remove this follow-up"; rm.onclick = function () { list.splice(i, 1); changed(); render(); }; row.appendChild(rm); }
+      box.appendChild(row);
+    });
+    if (!ro && list.length < FU_MAX) { var add = fuEl("button", "fu-add", "+ Follow-up"); add.type = "button"; add.title = "Add a follow-up that is asked depending on how the candidate answers"; add.onclick = function () { list.push({ c: "YES", t: "" }); render(); var ins = box.querySelectorAll(".fu-txt"); if (ins.length) ins[ins.length - 1].focus(); }; box.appendChild(add); }
+    warnEl = fuEl("div", "fu-warn"); box.appendChild(warnEl); warn();
+  }
+  box._render = render; render();
+  return box;
+}
+// small "N follow-ups" tag on a question shown in the bank list
+function fuChip(host, str) { var n = fuCount(str); if (!n) return; var c = fuEl("span", "fu-chip", "\u21b3 " + n + " follow-up" + (n === 1 ? "" : "s")); host.appendChild(c); }
+
+// ---- on/off switches: role default (saved), and this batch / this interview ----
+function fuUi(rerender) {
+  [["fu-batch-on", FU.batchOn], ["fu-foot-on", FU.batchOn]].forEach(function (x) { var e = document.getElementById(x[0]); if (e) e.checked = x[1]; });
+  var slug = (document.getElementById("role-select") || {}).value, r = document.getElementById("fu-role-on");
+  if (r) r.checked = !!FU.roles[slug];
+  var d = document.getElementById("fu-batch-def"); if (d) d.textContent = FU.roles[slug] ? "on" : "off";
+  if (rerender) {
+    try { if (typeof bulk !== "undefined" && bulk.rows && bulk.rows.length) { if (bulk.created) bulk.rows.forEach(function (x) { x.dirty = true; }); renderBulkTable(); } } catch (e) {}
+    try { if (typeof qbSelected !== "undefined" && document.getElementById("qb-drop") && document.getElementById("qb-drop").children.length) renderSelected(); } catch (e) {}
+  }
+}
+function fuSetBatch(on) { FU.batchOn = !!on; fuUi(true); }
+function fuRoleDefault() { var s = (document.getElementById("role-select") || {}).value; return !!FU.roles[s]; }
+async function fuEnsure() {
+  if (FU.loaded || FU.loading) return;
+  var k; try { k = recruiterKey(); } catch (e) { k = ""; }
+  if (!k) return;
+  FU.loading = true;
+  try { var d = await api({ action: "getFollowUpSettings", key: k }); FU.roles = (d && d.roles) || {}; FU.loaded = true; FU.batchOn = fuRoleDefault(); fuUi(false); }
+  catch (e) { /* the switches simply stay off */ }
+  FU.loading = false;
+}
+async function fuSaveRole(on) {
+  var slug = document.getElementById("role-select").value, msg = document.getElementById("fu-role-msg");
+  if (!slug) return;
+  if (on) FU.roles[slug] = true; else delete FU.roles[slug];
+  FU.batchOn = !!on; fuUi(true);
+  if (msg) msg.textContent = "Saving...";
+  try { await api({ action: "saveFollowUpSetting", key: recruiterKey(), role: slug, on: !!on }); if (msg) msg.textContent = "Saved for this role."; }
+  catch (e) { if (msg) msg.textContent = "Could not save: " + e.message; }
+  setTimeout(function () { if (msg) msg.textContent = ""; }, 3000);
+}
+document.addEventListener("DOMContentLoaded", function () {
+  var rs = document.getElementById("role-select");
+  if (rs) rs.addEventListener("change", function () { if (FU.loaded) { FU.batchOn = fuRoleDefault(); fuUi(true); } else fuEnsure(); });
+  setInterval(function () { if (!FU.loaded && !FU.loading) fuEnsure(); }, 2000);
+});
 
 /* ---------- fixed question set per job ---------- */
 function bulkMode() { if (ADV.on) return "random"; const r = document.querySelector('input[name="bulk-qmode"]:checked'); return r ? r.value : "random"; }
@@ -4166,7 +4565,7 @@ async function saveRowQuestions(i, btn) {
   if (r.questions.some(function (q) { return !q.text.trim(); })) { st.textContent = "A question for " + r.name + " is empty. Fill it in or remove it."; return; }
   btn.disabled = true; btn.textContent = "Saving...";
   try {
-    await api({ action: "updateQBQuestions", key: recruiterKey(), sessionId: r.id, questions: r.questions.map(function (q) { return q.text.trim(); }) });
+    await api({ action: "updateQBQuestions", key: recruiterKey(), sessionId: r.id, questions: r.questions.map(function (q) { return fuOut(q.text.trim()); }) });
     r.dirty = false; renderBulkTable();
     st.textContent = "Saved " + r.questions.length + " question(s) for " + r.name + ". They will be asked exactly these.";
   } catch (e) { btn.disabled = false; btn.textContent = "Save questions"; st.textContent = "Could not save " + r.name + "'s questions: " + e.message; }
@@ -4209,7 +4608,7 @@ function resultNode(d, hRow) {
   resSection(root, "Questions asked", d.questions);
   const h = document.createElement("div"); h.className = "res-h"; h.textContent = "Files"; root.appendChild(h);
   const lk = document.createElement("div"); lk.className = "res-links";
-  [["Interview video", d.video], ["ID photo", d.idPhoto]].forEach(function (x) {
+  [["Interview video", d.video], ["Screen recording", (d.screen || [])[0]], ["ID photo", d.idPhoto]].forEach(function (x) {
     if (x[1] && /^https:\/\//i.test(x[1])) { const a = document.createElement("a"); a.href = x[1]; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = x[0]; lk.appendChild(a); }
   });
   if (hRow && hRow.hasResume) { const a = document.createElement("a"); a.href = "#"; a.textContent = "Resume"; a.onclick = function (ev) { ev.preventDefault(); historyResume(d.sessionId, d.name); }; lk.appendChild(a); }
@@ -4347,7 +4746,7 @@ var CamCheck = (function () {
         if (faces >= 1) {
           var L = r.faceLandmarks[0], x0 = 1, x1 = 0, y0 = 1, y1 = 0;
           for (var i = 0; i < L.length; i++) { if (L[i].x < x0) x0 = L[i].x; if (L[i].x > x1) x1 = L[i].x; if (L[i].y < y0) y0 = L[i].y; if (L[i].y > y1) y1 = L[i].y; }
-          smp.cx = (x0 + x1) / 2; smp.cy = (y0 + y1) / 2; smp.w = x1 - x0;
+          smp.cx = (x0 + x1) / 2; smp.cy = (y0 + y1) / 2; smp.w = x1 - x0; S.fb = { x0: x0, x1: x1, y0: y0, y1: y1 };
           if (r.facialTransformationMatrixes && r.facialTransformationMatrixes.length) { var p = pose(r.facialTransformationMatrixes[0].data); smp.yaw = p.yaw; smp.pitch = p.pitch; smp.roll = p.roll; }
         }
         var res = evalSample(smp); paint(res);
@@ -4382,10 +4781,15 @@ var CamCheck = (function () {
     document.getElementById("cc-snap").classList.add("hidden");
     document.getElementById("cc-go").disabled = false;
     document.getElementById("cc-msg").textContent = "Check that your face and the card are both clear in the photo. If not, retake it.";
+    try { // is a card visible next to the face? (checked on this device only)
+      var idd = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height), det = qbDetectIdCard({ data: idd.data, width: cv.width, height: cv.height }, S.fb || null);
+      window.__qbIdCard = det.ok ? "ok" : "not_detected";
+      if (!det.ok) { idErr("No government-issued photo ID card detected in this photo. Please hold your card next to your face and press Retake photo. (You can also continue, but this will be noted for the reviewer.)"); }
+    } catch (e) { window.__qbIdCard = ""; }
   }
   function retake() {
     if (!S) return;
-    S.id = null; idErr("");
+    S.id = null; idErr(""); window.__qbIdCard = "";
     document.getElementById("cc-prev-wrap").classList.add("hidden");
     document.getElementById("cc-snap").classList.remove("hidden");
     document.getElementById("cc-go").disabled = true;
@@ -4402,14 +4806,19 @@ var CamCheck = (function () {
   function go() {
     if (!S || !S.id) return;
     var btn = document.getElementById("cc-go"), keep = S.id;
-    btn.disabled = true; btn.textContent = "Saving your ID photo...";
+    btn.disabled = true; btn.textContent = "Checking your screen share...";
     idErr("");
-    api({ action: "uploadIdPhoto", sessionId: sessionData && sessionData.id, image: keep }).then(function () {
+    ScreenRec.begin().then(function (sr) {   // must start from this click: the browser asks which screen to share
+      if (!sr.ok) { btn.disabled = false; btn.textContent = "Start Interview"; idErr(sr.msg); return Promise.reject({ handled: true }); }
+      btn.textContent = "Saving your ID photo...";
+      return api({ action: "uploadIdPhoto", sessionId: sessionData && sessionData.id, image: keep });
+    }).then(function () {
       btn.textContent = "Start Interview";
       stop();
       document.getElementById("camcheck-view").classList.add("hidden");
       launchInterview();
     }).catch(function (e) {
+      if (e && e.handled) return;
       btn.disabled = false; btn.textContent = "Start Interview";
       idErr("We could not save your ID photo: " + (e && e.message ? e.message : "network problem") + ". Please check your connection and press Start Interview again.");
     });
