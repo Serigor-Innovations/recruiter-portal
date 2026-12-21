@@ -1381,7 +1381,7 @@ async function api(body) {
   let data;
   try { data = JSON.parse(text); } catch (e) { throw new Error("Unexpected response from server: " + text.slice(0, 120)); }
   if (data.error) {
-    if (/sign in again/i.test(data.error) && body.action !== "adminLogin") { try { showAdminLogin("Your session has ended. Please sign in again."); } catch (e) {} }
+    if (/sign in again/i.test(data.error) && body.action !== "adminLogin" && (body.action === "adminChangePassword" || ((!body.key || body.key === adminToken) && !adminChangeOpen()))) { try { showAdminLogin("Your session has ended. Please sign in again."); } catch (e) {} }
     throw new Error(data.error);
   }
   return data;
@@ -4308,8 +4308,10 @@ function fuUi(rerender) {
 }
 function fuSetBatch(on) { FU.batchOn = !!on; fuUi(true); }
 function fuRoleDefault() { var s = (document.getElementById("role-select") || {}).value; return !!FU.roles[s]; }
+// true while the "Choose your password" screen is showing: the temporary-password token is not allowed to load anything yet
+function adminChangeOpen() { var v = document.getElementById("admin-change-view"); return !!v && !v.classList.contains("hidden"); }
 async function fuEnsure() {
-  if (FU.loaded || FU.loading) return;
+  if (FU.loaded || FU.loading || adminChangeOpen()) return;
   var k; try { k = recruiterKey(); } catch (e) { k = ""; }
   if (!k) return;
   FU.loading = true;
@@ -4363,7 +4365,7 @@ function setOnPick() {
 }
 async function setLoad(keep) {
   var slug = setRoleSlug(), k; try { k = recruiterKey(); } catch (e) { k = ""; }
-  if (!slug || !k || SETS.busy) return;
+  if (!slug || !k || SETS.busy || adminChangeOpen()) return;
   SETS.busy = true;
   try { var d = await api({ action: "listQuestionSets", role: slug, key: k }); SETS.list = (d && d.sets) || []; SETS.role = slug; setRenderSel(keep || ""); }
   catch (e) { var st = document.getElementById("set-status"); if (st) st.textContent = ""; SETS.role = slug; }
