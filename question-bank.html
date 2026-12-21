@@ -715,7 +715,7 @@
     <input type="text" id="access-password" placeholder="Format: XX-XXX-123456" style="text-align:center; max-width:320px; font-size:16px; margin:20px 0;"><br>
     <label style="font-weight:400; display:flex; align-items:flex-start; gap:8px; max-width:400px; margin:16px auto; text-align:left; font-size:13px; color:#94A3B8;">
       <input type="checkbox" id="consent-checkbox" style="width:auto; margin-top:2px;">
-      I consent to this session recording my webcam and microphone, and to automated checks of this session (where I look, how I speak: pace, pauses, voice pitch and tone, objects such as a phone in view, and browser activity such as typing or added extensions). Only scores and a timeline are kept from these automated checks, not images. The results are shared with the hiring company, whose reviewers make the final decision. I also consent to a photo of me holding a government-issued photo ID card being taken before the interview and stored securely by the hiring company so a person can confirm my identity. No personal information is extracted or recorded from your ID card. The photo is used only for identity verification.
+      I consent to this session recording my webcam and microphone, and to automated checks of this session (where I look, how I speak: pace, pauses, voice pitch and tone, objects such as a phone in view, and browser activity such as typing, key presses and mouse clicks (counts only, never what I type) or added extensions, and whether my hands are visible in the camera). Only scores and a timeline are kept from these automated checks, not images. The results are shared with the hiring company, whose reviewers make the final decision. I also consent to a photo of me holding a government-issued photo ID card being taken before the interview and stored securely by the hiring company so a person can confirm my identity. No personal information is extracted or recorded from your ID card. The photo is used only for identity verification.
     </label>
     <button id="verify-btn" onclick="verifyAndProceed()" style="max-width:260px;">Verify Identity &amp; Continue</button>
     <div id="auth-error" class="error-box"></div>
@@ -748,7 +748,7 @@
       <p>This interview is recorded and checked automatically, and a person reviews any session that is flagged. We look for the methods people most often use to get help in AI interviews:</p>
       <ul class="rules-list" style="color:#CBD5E1;">
         <li><b>AI answer tools</b> such as ChatGPT, Gemini, Claude or Copilot, interview-assistant apps and overlays, and browser extensions or side panels. We check window changes, picture-in-picture, added page elements and typing during the interview.</li>
-        <li><b>A second screen or device:</b> an extra monitor, a phone, notes or a book in view. We also track where your eyes and head turn. Looking at another screen shows up as a steady pattern.</li>
+        <li><b>A second screen or device:</b> an extra monitor, a phone, notes or a book in view. <b>Please disconnect or turn off any extra monitor before you start; the interview will not begin while one is connected.</b> We also track where your eyes and head turn, and whether your eyes follow lines of text. Looking at another screen shows up as a steady pattern.</li>
         <li><b>Reading answers instead of speaking:</b> we compare your pace, pauses, pitch, tone and the length of your answers across the whole interview. Reading aloud sounds different from speaking naturally, and it shows.</li>
         <li><b>Someone helping you</b>, including a second voice in the room.</li>
         <li><b>Leaving the interview:</b> switching tabs or going out of view.</li>
@@ -3110,8 +3110,8 @@ var Integrity = (function () {
   // ---------- state ----------
   function fresh() {
     return {
-      t0: Math.floor(Date.now() / 1000), sec: [], cur: { a: [], d: [], p: [], sd: [] },
-      client: { v: 1, gazeStatus: "starting", objStatus: "starting", pip: 0, devtools: 0, extScreen: false, ext: [], viewport: [], keys: { total: 0, bursts: [] }, objs: [] },
+      t0: Math.floor(Date.now() / 1000), sec: [], cur: { a: [], d: [], p: [], sd: [], hx: [], hm: [] },
+      client: { v: 1, gazeStatus: "starting", objStatus: "starting", pip: 0, devtools: 0, extScreen: false, ext: [], viewport: [], keys: { total: 0, bursts: [] }, objs: [], clicks: 0, hands: { n: 0, one: 0, two: 0 }, handsStatus: "starting", extAt: 0 },
       timers: [], base: null, baseBuf: [], face: null, obj: null, an: null, ac: null,
       keyTimes: [], lastBurst: -99, fsAt: 0, vp0: null, devHits: 0, started: Date.now(), sent: 0, off: false
     };
@@ -3119,7 +3119,7 @@ var Integrity = (function () {
   function now() { return Math.floor(Date.now() / 1000) - S.t0; }
 
   function tickSecond() {
-    var c = S.cur; S.cur = { a: [], d: [], p: [], sd: [] };
+    var c = S.cur; S.cur = { a: [], d: [], p: [], sd: [], hx: [], hm: [] };
     var mean = function (x) { return x.length ? x.reduce(function (s, v) { return s + v; }, 0) / x.length : null; };
     var aM = c.a.length ? mean(c.a) : null, side = "0";
     if (aM !== null && aM >= 0.5 && c.sd.length) { // which way the eyes/head went this second (only when mostly looking away)
@@ -3130,7 +3130,15 @@ var Integrity = (function () {
     var pvv = 0;
     if (c.p.length >= 3) { var stv = c.p.map(function (h) { return 12 * Math.log(h / 100) / Math.LN2; }), mu = stv.reduce(function (a, b) { return a + b; }, 0) / stv.length;
       pvv = Math.min(15, Math.round(Math.sqrt(stv.reduce(function (a, b) { return a + (b - mu) * (b - mu); }, 0) / (stv.length - 1)) * 4)); }
-    S.sec.push({ a: aM, d: c.d.length ? mean(c.d) : null, p: c.p.length >= 2 ? median(c.p) : 0, s: side, v: pvv });
+    var xCh = null, hmL = null;
+    try {
+      if (c.hx && c.hx.length) { var xm = mean(c.hx); xCh = Math.round(Math.max(0, Math.min(1, (xm + 0.6) / 1.2)) * 35).toString(36); }
+      if (c.hm && c.hm.length >= 2) {
+        var sdv = function (arr) { var mu = arr.reduce(function (s, v) { return s + v; }, 0) / arr.length; return Math.sqrt(arr.reduce(function (s, v) { return s + (v - mu) * (v - mu); }, 0) / (arr.length - 1)); };
+        hmL = Math.min(15, Math.round((sdv(c.hm.map(function (q) { return q[0]; })) + sdv(c.hm.map(function (q) { return q[1]; }))) * 3));
+      }
+    } catch (e) {}
+    S.sec.push({ a: aM, d: c.d.length ? mean(c.d) : null, p: c.p.length >= 2 ? median(c.p) : 0, s: side, v: pvv, x: xCh, m: hmL });
   }
 
   // ---------- Phase 2: gaze ----------
@@ -3174,6 +3182,7 @@ var Integrity = (function () {
               } else {
                 var c = classifyGaze(sm, S.base);
                 S.cur.a.push(c.away ? 1 : 0); S.cur.d.push(c.down ? 1 : 0); S.cur.sd.push(c.dir);
+                S.cur.hx.push(sm.horiz - S.base.horiz); S.cur.hm.push([sm.yaw, sm.pitch]);
               }
             }
           }
@@ -3206,6 +3215,32 @@ var Integrity = (function () {
         S.timers.push(setTimeout(loop, 4000));
       })();
     }).catch(function () { S.client.objStatus = "unavailable"; });
+  }
+
+  // ---------- hands visible in the camera (a percentage only; nothing is scored) ----------
+  var HAND_MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+  function startHands(video) {
+    if (!S || S.off) return;
+    S.mp.then(function (m) {
+      return m.mod.HandLandmarker.createFromOptions(m.fs, { baseOptions: { modelAssetPath: HAND_MODEL, delegate: "CPU" }, runningMode: "VIDEO", numHands: 2 });
+    }).then(function (det) {
+      if (S.off) { try { det.close(); } catch (e) {} return; }
+      S.hand = det; S.client.handsStatus = "ok";
+      var interval = 2000, slow = 0;
+      (function loop() {
+        if (S.off) return;
+        var t = performance.now();
+        try {
+          if (video.readyState >= 2 && !document.hidden) {
+            var r = det.detectForVideo(video, t), n = (r && r.landmarks && r.landmarks.length) || 0, h = S.client.hands;
+            h.n++; if (n >= 1) h.one++; if (n >= 2) h.two++;
+          }
+        } catch (e) { S.client.handsStatus = "error"; return; }
+        slow = (performance.now() - t) > 150 ? slow + 1 : 0;
+        if (slow >= 6) interval = 5000;
+        S.timers.push(setTimeout(loop, interval));
+      })();
+    }).catch(function () { S.client.handsStatus = "unavailable"; });
   }
 
   // ---------- Phase 3: voice pitch ----------
@@ -3263,11 +3298,13 @@ var Integrity = (function () {
       if (S.keyTimes.length >= 5 && t - S.lastBurst > 30 && S.client.keys.bursts.length < 20) { S.lastBurst = t; S.client.keys.bursts.push(now()); }
     };
     document.addEventListener("keydown", S.onKey, true);
+    S.onClick = function () { S.client.clicks++; };
+    document.addEventListener("mousedown", S.onClick, true);
     S.timers.push(setInterval(function () {
       try {
         if (window.documentPictureInPicture && window.documentPictureInPicture.window) S.client.pip = 1;
         if (document.pictureInPictureElement) S.client.pip = 1;
-        if (window.screen && window.screen.isExtended) S.client.extScreen = true;
+        if (window.screen && window.screen.isExtended) { if (!S.client.extScreen) { S.client.extAt = now(); try { qbExtWarn(); } catch (e) {} } S.client.extScreen = true; }
         var big = (window.outerWidth - window.innerWidth > 200) || (window.outerHeight - window.innerHeight > 200);
         S.devHits = big && !document.fullscreenElement ? S.devHits + 1 : 0;
         if (S.devHits >= 2) S.client.devtools = 1;
@@ -3283,8 +3320,8 @@ var Integrity = (function () {
     var c = S.client;
     var body = JSON.stringify({
       action: "saveIntegrity", sessionId: sessionData.id,
-      client: { gazeStatus: c.gazeStatus, objStatus: c.objStatus, durationSec: now(), pip: c.pip, devtools: c.devtools, extScreen: c.extScreen, ext: c.ext, viewport: c.viewport, keys: c.keys, objs: c.objs, idCard: window.__qbIdCard || "", screen: (typeof ScreenRec !== "undefined" ? ScreenRec.state() : null) },
-      series: { t0: S.t0, gaze: enc.gaze, down: enc.down, pitch: enc.pitch, pv: enc.pv, side: enc.side }
+      client: { gazeStatus: c.gazeStatus, objStatus: c.objStatus, durationSec: now(), pip: c.pip, devtools: c.devtools, extScreen: c.extScreen, ext: c.ext, viewport: c.viewport, keys: c.keys, objs: c.objs, clicks: c.clicks, hands: c.hands, handsStatus: c.handsStatus, extAt: c.extAt, idCard: window.__qbIdCard || "", screen: (typeof ScreenRec !== "undefined" ? ScreenRec.state() : null) },
+      series: { t0: S.t0, gaze: enc.gaze, down: enc.down, pitch: enc.pitch, pv: enc.pv, side: enc.side, hx: sec.map(function (e) { return e && e.x != null ? e.x : "-"; }).join(""), hm: sec.map(function (e) { return e && e.m != null ? e.m.toString(16) : "x"; }).join("") }
     });
     try { fetch(GOOGLE_SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: body, keepalive: body.length < 60000 }).catch(function () {}); } catch (e) {}
   }
@@ -3299,6 +3336,7 @@ var Integrity = (function () {
       S.mp = loadMediaPipe();
       S.mp.catch(function () { S.client.gazeStatus = "unavailable"; S.client.objStatus = "unavailable"; });
       startGaze(video); startObjects(video);
+      S.timers.push(setTimeout(function () { try { startHands(video); } catch (e) { S.client.handsStatus = "unavailable"; } }, 8000));   // after the other two models are running
     } catch (e) { console.warn("Integrity start failed", e); }
   }
   function finish() {
@@ -3307,8 +3345,9 @@ var Integrity = (function () {
       tickSecond(); send(true); S.off = true;
       S.timers.forEach(function (t) { clearTimeout(t); clearInterval(t); });
       if (S.mo) S.mo.disconnect();
-      document.removeEventListener("fullscreenchange", S.onFs); window.removeEventListener("resize", S.onResize); document.removeEventListener("keydown", S.onKey, true);
+      document.removeEventListener("fullscreenchange", S.onFs); window.removeEventListener("resize", S.onResize); document.removeEventListener("keydown", S.onKey, true); document.removeEventListener("mousedown", S.onClick, true);
       try { S.face && S.face.close(); S.obj && S.obj.close(); S.ac && S.ac.close(); } catch (e) {}
+      try { S.hand && S.hand.close(); } catch (e) {}
     } catch (e) {}
   }
   return { start: start, finish: finish, _t: { detectPitch: detectPitch, classifyGaze: classifyGaze, encodeSeries: encodeSeries, rotFromMatrix: rotFromMatrix, fresh: fresh, tick: tickSecond, setS: function (v) { S = v; }, getS: function () { return S; } } };
@@ -4650,6 +4689,26 @@ var DU = (function () {
   return { start: start, feed: feed, finish: finish, _s: S };
 })();
 
+/* ---------- second screen check (start block + warning during the interview) ---------- */
+var QB_BLOCK_SECOND_SCREEN = true;   // set to false to only flag a second screen and never stop the start
+var QB_EXT_MSG = "A second display was detected. Please disconnect or turn off any extra display so that only one screen is in use, then press the button again.";
+function qbSecondScreen() { try { return !!(QB_BLOCK_SECOND_SCREEN && window.screen && window.screen.isExtended === true); } catch (e) { return false; } }
+function qbExtBlock(afterId) {
+  try {
+    var id = "qb-ext-block", el = document.getElementById(id), host = document.getElementById(afterId);
+    if (!el) { el = document.createElement("div"); el.id = id; el.setAttribute("role", "alert"); el.style.cssText = "max-width:480px;margin:10px auto;padding:10px 12px;border:1px solid #F87171;background:#450A0A;color:#FECACA;border-radius:8px;font-size:13px;text-align:left;"; if (host && host.parentNode) host.parentNode.insertBefore(el, host.nextSibling); else document.body.appendChild(el); }
+    el.textContent = QB_EXT_MSG;
+  } catch (e) { alert(QB_EXT_MSG); }
+}
+// shown during the interview if a second display is connected later (it is also scored by the existing check)
+function qbExtWarn() {
+  var el = document.getElementById("qb-ext-warn");
+  if (!el) { el = document.createElement("div"); el.id = "qb-ext-warn"; el.setAttribute("role", "alert"); el.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99990;max-width:90%;padding:10px 16px;background:#7F1D1D;color:#fff;border-radius:8px;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.4);"; document.body.appendChild(el); }
+  el.textContent = "A second display was detected. Please disconnect it. This has been noted.";
+  el.style.display = "block";
+  setTimeout(function () { el.style.display = "none"; }, 9000);
+}
+
 /* ---------- fixed question set per job ---------- */
 function bulkMode() { if (ADV.on) return "random"; const r = document.querySelector('input[name="bulk-qmode"]:checked'); return r ? r.value : "random"; }
 function fixedCopy(list) { return list.map(function (q) { return { category: q.category === CAT_CF ? CAT_CF : CAT_TC, text: q.question, fixed: true }; }); }
@@ -5158,6 +5217,7 @@ var CamCheck = (function () {
   }
   function go() {
     if (!S || !S.id) return;
+    if (qbSecondScreen()) { idErr(QB_EXT_MSG); return; }
     var btn = document.getElementById("cc-go"), keep = S.id;
     btn.disabled = true; btn.textContent = "Starting...";
     idErr("");
@@ -5178,7 +5238,7 @@ var CamCheck = (function () {
   }
   return { start: start, go: go, stop: stop, snap: snap, retake: retake, skip: skipCheck, _t: { evalSample: evalSample } };
 })();
-function startCamCheck() { CamCheck.start(); }
+function startCamCheck() { if (qbSecondScreen()) { qbExtBlock("rules-go"); return; } CamCheck.start(); }
 function camCheckContinue() { CamCheck.go(); }
 function camCheckSnap() { CamCheck.snap(); }
 function camCheckRetake() { CamCheck.retake(); }
