@@ -2022,8 +2022,11 @@ function buildEmailParts(a, jd, sig) {
     "Please complete this test within next 48 hrs.", "",
     "BEFORE YOU START"];
   EMAIL_BEFORE.forEach(function (x) { t.push("- " + x); });
-  t.push("", "AFTER COMPLETION OF YOUR AI INTERVIEW, PLEASE REPLY TO THIS EMAIL WITH ANSWERS TO THE FOLLOWING");
-  EMAIL_REPLY_QUESTIONS.forEach(function (x, i) { t.push((i + 1) + ". " + x); });
+  const replyQs = ADV.on ? [] : EMAIL_REPLY_QUESTIONS;   // Advanced roles (US office): no Gurgaon / EST questions
+  if (replyQs.length) {
+    t.push("", "AFTER COMPLETION OF YOUR AI INTERVIEW, PLEASE REPLY TO THIS EMAIL WITH ANSWERS TO THE FOLLOWING");
+    replyQs.forEach(function (x, i) { t.push((i + 1) + ". " + x); });
+  }
   t.push("", "JOB DESCRIPTION");
   if (jd.url) { t.push("Read the full job description here: " + jd.url); }
   else if (jd.text) { t.push(jd.text); }
@@ -2038,7 +2041,7 @@ function buildEmailParts(a, jd, sig) {
   h += '<p style="margin:4px 0;">Access password: <b style="font-family:Consolas,monospace;">' + escHtml(a.pass) + '</b> (unique to you and valid for one attempt)</p>';
   h += '<p style="margin:12px 0 4px;">Please complete this test within next 48 hrs.</p>';
   h += H("Before you start") + '<ul style="margin:4px 0;">' + EMAIL_BEFORE.map(function (x) { return "<li>" + escHtml(x) + "</li>"; }).join("") + "</ul>";
-  h += H("After completion of your AI interview, please reply to this email with answers to the following") + '<ol style="margin:4px 0;">' + EMAIL_REPLY_QUESTIONS.map(function (x) { return "<li>" + escHtml(x) + "</li>"; }).join("") + "</ol>";
+  if (replyQs.length) h += H("After completion of your AI interview, please reply to this email with answers to the following") + '<ol style="margin:4px 0;">' + replyQs.map(function (x) { return "<li>" + escHtml(x) + "</li>"; }).join("") + "</ol>";
   h += H("Job description");
   if (jd.url) h += '<p style="margin:4px 0;">Read the full job description here: <a href="' + escHtml(jd.url) + '">' + escHtml(jd.url) + '</a></p>';
   else if (jd.text) h += '<p style="margin:4px 0;white-space:pre-wrap;">' + escHtml(jd.text) + '</p>';
