@@ -1211,7 +1211,7 @@ function renderHistory() {
     cell(h.mode + (h.resumeQs && h.resumeQs !== "No" ? " + " + h.resumeQs : "")); cell(h.sentBy);
     const f = document.createElement("td");
     [["Video", h.video], ["ID photo", h.idPhoto]].forEach(function (x) {
-      if (x[1] && /^https:\/\//i.test(x[1])) { const a = document.createElement("a"); a.href = x[1]; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = x[0]; f.appendChild(a); f.appendChild(document.createTextNode(" ")); }
+      if (x[1] && /^https:\/\//i.test(x[1])) { const a = document.createElement("a"); pvLink(a, x[0], x[1], h.sessionId, h.name); f.appendChild(a); f.appendChild(document.createTextNode(" ")); }
     });
     if (h.status === "Completed") { const ra = document.createElement("a"); ra.href = "#"; ra.textContent = "Results"; ra.style.fontWeight = "700"; ra.onclick = function (ev) { ev.preventDefault(); historyResults(h.sessionId, h.name); }; f.insertBefore(ra, f.firstChild); f.insertBefore(document.createTextNode(" "), ra.nextSibling); if (typeof histAddReportLink === "function") histAddReportLink(f, h); }
     if (h.hasResume) { const rb = document.createElement("a"); rb.href = "#"; rb.textContent = "Resume"; rb.onclick = function (ev) { ev.preventDefault(); historyResume(h.sessionId, h.name); }; f.appendChild(rb); }
@@ -1236,6 +1236,7 @@ function showRecruiter() {
   document.getElementById("recruiter-view").classList.remove("hidden");
   if (!recruiterReady) { recruiterReady = true; initRecruiterMode(); fetchCustomRoles().then(function (n) { if (n) refreshRoleUI(); }); }
   if (typeof reportAutoRun === "function") reportAutoRun();
+  if (typeof viewAutoRun === "function") viewAutoRun();
 }
 function adminGate() {
   let t = ""; try { t = sessionStorage.getItem("qbAdminToken") || ""; } catch (e) {}
@@ -3851,7 +3852,12 @@ function reportBuild(d, resumeText, hRow, resumeHtml) {
   var when = d.time || (hRow && hRow.sentOn) || "";
   var company = typeof companyName === "function" ? companyName() : "Serigor";
   var today = new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
-  var video = rpUrl(d.video), idp = rpUrl(d.idPhoto);
+  var video = rpUrl(d.video), idp = rpUrl(d.idPhoto), rpSid = d.sessionId || (hRow && hRow.sessionId) || "", rpBase = "";
+  try { rpBase = location.origin + location.pathname; } catch (e) {}
+  if (rpSid && rpBase) {   // the links go through the recruiter portal, so they only open for someone signed in there
+    if (video) video = rpBase + "?view=video&sid=" + encodeURIComponent(rpSid);
+    if (idp) idp = rpBase + "?view=id&sid=" + encodeURIComponent(rpSid);
+  }
 
   function sec(title, body, open, id) { return '<details class="sec"' + (open ? " open" : "") + (id ? ' id="' + id + '"' : "") + "><summary>" + rpEsc(title) + '</summary><div class="body">' + body + "</div></details>"; }
   function textBlock(t) { return t ? '<p class="txt">' + rpNl(t) + "</p>" : '<p class="muted">Not available.</p>'; }
@@ -3925,7 +3931,7 @@ function reportBuild(d, resumeText, hRow, resumeHtml) {
     sec("Communication assessment" + (comm === null ? "" : " (" + comm + "/10)"), textBlock(d.commReason), false) +
     sec("Technical assessment" + (tech === null ? "" : " (" + tech + "/10)"), textBlock(d.techReason), false) +
     sec("Red flags and integrity review", integrityBody, true, "sec-integrity") +
-    sec("Files and links", '<table><thead><tr><th style="width:42%">Item</th><th>Link</th></tr></thead><tbody>' + linkRows + '</tbody></table><p class="fine">Video and ID photo open in Google Drive. Viewers need access to your company Drive.</p>', true) +
+    sec("Files and links", '<table><thead><tr><th style="width:42%">Item</th><th>Link</th></tr></thead><tbody>' + linkRows + '</tbody></table><p class="fine">Video and ID photo open in the recruiter portal. You must be signed in as a recruiter; the links do not work for anyone else.</p>', true) +
     (d.proctoring ? sec("Proctoring log", '<p class="res">' + rpEsc(d.proctoring) + "</p>", false) : "") +
     (ig.timeline ? sec("Per-question integrity timeline", '<p class="res">' + rpEsc(ig.timeline) + "</p>", false) : "") +
     (d.questions ? sec("Questions asked", '<p class="res">' + rpEsc(d.questions) + "</p>", false) : "") +
@@ -4709,6 +4715,84 @@ function qbExtWarn() {
   setTimeout(function () { el.style.display = "none"; }, 9000);
 }
 
+/* ---------- in-portal viewer for the interview video and ID photo (recruiter sign-in required) ---------- */
+var PV = (function () {
+  var CH = 6 * 1048576, T = null;
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function el(tag, css, txt) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (txt) e.textContent = txt; return e; }
+  function close() {
+    if (T) { T.abort = true; try { if (T.url) URL.revokeObjectURL(T.url); } catch (e) {} }
+    T = null; var m = document.getElementById("pv-modal"); if (m) m.remove();
+  }
+  async function open(kind, sid, name) {
+    close();
+    var t = T = { abort: false, url: "" };
+    var what = kind === "id" ? "ID photo" : "Interview video";
+    var wrap = el("div", "position:fixed;inset:0;z-index:30000;background:rgba(2,6,23,.88);display:flex;align-items:center;justify-content:center;padding:16px;");
+    wrap.id = "pv-modal"; wrap.setAttribute("role", "dialog");
+    var card = el("div", "background:#0F172A;border:1px solid #334155;border-radius:12px;max-width:960px;width:100%;max-height:96vh;display:flex;flex-direction:column;overflow:hidden;color:#E2E8F0;font-family:system-ui,sans-serif;");
+    var head = el("div", "display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #334155;");
+    head.appendChild(el("div", "font-weight:700;flex:1;font-size:15px;", what + (name ? ": " + name : "")));
+    var dl = el("button", "width:auto;margin:0;padding:6px 14px;", "Download"); dl.className = "secondary"; dl.disabled = true;
+    var cl = el("button", "width:auto;margin:0;padding:6px 14px;", "Close"); cl.className = "secondary"; cl.onclick = close;
+    head.appendChild(dl); head.appendChild(cl);
+    var body = el("div", "padding:14px 16px;overflow:auto;text-align:center;min-height:120px;");
+    var msg = el("div", "font-size:14px;color:#CBD5E1;", "Checking your sign-in and loading..."); body.appendChild(msg);
+    card.appendChild(head); card.appendChild(body); wrap.appendChild(card); document.body.appendChild(wrap);
+    wrap.addEventListener("click", function (e) { if (e.target === wrap) close(); });
+    try {
+      var meta = await api({ action: "getPortalFile", key: recruiterKey(), sessionId: sid, kind: kind, meta: true });
+      if (t.abort) return;
+      if (!meta.size) throw new Error("The file is empty.");
+      var n = Math.ceil(meta.size / CH), parts = new Array(n), next = 0, got = 0;
+      async function worker() {
+        while (!t.abort) {
+          var i = next++; if (i >= n) return;
+          var r = null;
+          for (var att = 0; att < 3; att++) {
+            try { r = await api({ action: "getPortalFile", key: recruiterKey(), sessionId: sid, kind: kind, offset: i * CH, length: CH }); break; }
+            catch (e) { if (att === 2 || /sign in/i.test(e.message || "")) throw e; await sleep(900 * (att + 1)); }
+          }
+          parts[i] = new Uint8Array(b64ToBuf(r.data)); got++;
+          msg.textContent = "Loading " + what.toLowerCase() + "... " + Math.round(got / n * 100) + "%";
+        }
+      }
+      await Promise.all([worker(), worker(), worker()]);
+      if (t.abort) return;
+      var blob = new Blob(parts, { type: meta.mime || (kind === "id" ? "image/jpeg" : "video/webm") });
+      t.url = URL.createObjectURL(blob);
+      body.innerHTML = "";
+      var m;
+      if (kind === "id") { m = el("img", "max-width:100%;max-height:78vh;border-radius:8px;"); m.alt = "ID photo"; m.src = t.url; }
+      else { m = el("video", "max-width:100%;max-height:78vh;border-radius:8px;background:#000;"); m.controls = true; m.autoplay = false; m.src = t.url; }
+      body.appendChild(m);
+      dl.disabled = false;
+      dl.onclick = function () { var a = document.createElement("a"); a.href = t.url; a.download = meta.name || (kind === "id" ? "id-photo.jpg" : "interview.webm"); document.body.appendChild(a); a.click(); a.remove(); };
+    } catch (e) {
+      if (t.abort) return;
+      msg.style.color = "#FCA5A5"; msg.textContent = /sign in/i.test(e.message || "") ? "Please sign in as a recruiter to open this file." : "Could not open the file: " + (e.message || e);
+      if (!body.contains(msg)) body.appendChild(msg);
+    }
+  }
+  function link(a, label, url, sid, name) {
+    var k = /ID photo/i.test(label) ? "id" : (/video/i.test(label) && !/screen/i.test(label) ? "video" : "");
+    a.textContent = label;
+    if (k && sid) { a.href = "#"; a.title = "Opens inside the portal (recruiter sign-in required)"; a.onclick = function (ev) { ev.preventDefault(); open(k, sid, name); }; }
+    else { a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
+  }
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+  return { open: open, close: close, link: link };
+})();
+function pvLink(a, label, url, sid, name) { PV.link(a, label, url, sid, name); }
+// ?view=video&sid=123456 (or view=id): the portal asks for the normal recruiter sign-in first, then opens the file
+function viewAutoRun() {
+  var kind = "", sid = "";
+  try { var q = new URLSearchParams(window.location.search); kind = (q.get("view") || "").trim(); sid = (q.get("sid") || "").trim(); } catch (e) {}
+  if (!/^(video|id)$/.test(kind) || !/^[A-Za-z0-9_-]{1,40}$/.test(sid) || !adminToken || window.__pvAuto === sid + kind) return;
+  window.__pvAuto = sid + kind;
+  PV.open(kind, sid, "");
+}
+
 /* ---------- fixed question set per job ---------- */
 function bulkMode() { if (ADV.on) return "random"; const r = document.querySelector('input[name="bulk-qmode"]:checked'); return r ? r.value : "random"; }
 function fixedCopy(list) { return list.map(function (q) { return { category: q.category === CAT_CF ? CAT_CF : CAT_TC, text: q.question, fixed: true }; }); }
@@ -5021,7 +5105,7 @@ function resultNode(d, hRow) {
   const h = document.createElement("div"); h.className = "res-h"; h.textContent = "Files"; root.appendChild(h);
   const lk = document.createElement("div"); lk.className = "res-links";
   [["Interview video", d.video], ["Screen recording", (d.screen || [])[0]], ["ID photo", d.idPhoto]].forEach(function (x) {
-    if (x[1] && /^https:\/\//i.test(x[1])) { const a = document.createElement("a"); a.href = x[1]; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = x[0]; lk.appendChild(a); }
+    if (x[1] && /^https:\/\//i.test(x[1])) { const a = document.createElement("a"); pvLink(a, x[0], x[1], d.sessionId, d.name); lk.appendChild(a); }
   });
   if (hRow && hRow.hasResume) { const a = document.createElement("a"); a.href = "#"; a.textContent = "Resume"; a.onclick = function (ev) { ev.preventDefault(); historyResume(d.sessionId, d.name); }; lk.appendChild(a); }
   root.appendChild(lk);
