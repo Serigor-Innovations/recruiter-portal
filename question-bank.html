@@ -5440,6 +5440,22 @@ var HU = (function () {
     card.appendChild(lab);
     card.appendChild(el("div", "font-size:12px;color:#94A3B8;", "The video, a transcript and an AI summary are saved and shown in the History tab. The AI summary is a support for your own judgement, not a decision."));
     var go = el("button", "width:auto;margin:10px 0;", "Start recording"); card.appendChild(go);
+    function ok2() {
+      if (!cb.checked) { say(card, "Please tick the box to confirm everyone agreed to the recording.", true); return false; }
+      if (!nm.value.trim() && !em.value.trim()) { say(card, "Enter the candidate's name or email.", true); return false; }
+      return true;
+    }
+    card.appendChild(el("div", "font-size:12px;color:#94A3B8;margin-top:14px;border-top:1px solid #334155;padding-top:10px;", "Screen sharing not working or not allowed on your computer? Use one of these instead:"));
+    var mb = el("button", "width:auto;margin:8px 8px 0 0;", "Record with my microphone only"); mb.className = "secondary"; card.appendChild(mb);
+    mb.onclick = async function () {
+      if (!ok2()) return;
+      if (!window.confirm("Microphone-only recording: put the call on your laptop SPEAKERS (not headphones) so the microphone also hears the candidate and the manager. No video is saved, only audio. Continue?")) return;
+      mb.disabled = true;
+      try { await begin({ micOnly: true, name: nm.value.trim(), email: em.value.trim(), role: rl.value.trim(), panel: pn.value.trim(), candidateSessionId: pick.sessionId }); var m1 = document.getElementById("hu-modal"); if (m1) m1.remove(); }
+      catch (e) { say(card, e.message || String(e), true); mb.disabled = false; }
+    };
+    var ib = el("button", "width:auto;margin:8px 0 0;", "Add the Teams transcript instead"); ib.className = "secondary"; card.appendChild(ib);
+    ib.onclick = function () { if (!ok2()) return; openImport({ name: nm.value.trim(), email: em.value.trim(), role: rl.value.trim(), panel: pn.value.trim(), candidateSessionId: pick.sessionId }); };
     go.onclick = async function () {
       if (!cb.checked) { say(card, "Please tick the box to confirm everyone agreed to the recording.", true); return; }
       if (!nm.value.trim() && !em.value.trim()) { say(card, "Enter the candidate's name or email.", true); return; }
@@ -5448,13 +5464,76 @@ var HU = (function () {
       catch (e) { say(card, e.message || String(e), true); go.disabled = false; }
     };
   }
+  function parseTranscript(t) {
+    t = String(t || "").replace(/\r/g, "").replace(/^\uFEFF/, "");
+    if (!/-->/.test(t)) return t.trim();
+    var out = [], last = "";
+    t.split(/\n\n+/).forEach(function (b) {
+      var L = b.split("\n").filter(function (x) { return x.trim(); }), i = -1; for (var k = 0; k < L.length; k++) if (/-->/.test(L[k])) { i = k; break; }
+      if (i < 0) return;
+      var txt = L.slice(i + 1).join(" "), sp = "Speaker", v = /<v\s+([^>]+)>/.exec(txt); if (v) sp = v[1].trim();
+      txt = txt.replace(/<[^>]+>/g, "").trim(); if (!txt) return;
+      if (sp === last && out.length) out[out.length - 1] += " " + txt; else out.push(sp + ": " + txt); last = sp;
+    });
+    return out.join("\n");
+  }
+  function openImport(meta) {
+    var card = modal("Add the Teams transcript", 720);
+    card.appendChild(el("p", "font-size:13px;color:#CBD5E1;margin:0 0 8px;", "In Teams: open the meeting, go to Recap (or the chat), then download the transcript as .vtt. Choose that file below, or paste the transcript text. If you also recorded the meeting in Teams, paste its link so you can open it from History. The AI then writes the summary and scores from the transcript."));
+    card.appendChild(el("div", "font-size:12px;color:#94A3B8;margin-top:6px;", "Transcript file (.vtt or .txt)"));
+    var fi = document.createElement("input"); fi.type = "file"; fi.accept = ".vtt,.txt,text/plain,text/vtt"; fi.style.cssText = "margin:4px 0;color:#E2E8F0;"; card.appendChild(fi);
+    card.appendChild(el("div", "font-size:12px;color:#94A3B8;margin-top:6px;", "...or paste the transcript here"));
+    var ta = el("textarea", "width:100%;box-sizing:border-box;height:160px;margin:3px 0;"); card.appendChild(ta);
+    card.appendChild(el("div", "font-size:12px;color:#94A3B8;margin-top:6px;", "Link to the Teams recording (optional, https://...)"));
+    var lk = el("input", "width:100%;box-sizing:border-box;margin:3px 0;"); lk.type = "text"; lk.placeholder = "https://...sharepoint.com/..."; card.appendChild(lk);
+    var go = el("button", "width:auto;margin:10px 0;", "Save and analyse"); card.appendChild(go);
+    fi.onchange = function () { var f = fi.files && fi.files[0]; if (!f) return; if (f.size > 8000000) { say(card, "That file is too large for a transcript.", true); return; } var rd = new FileReader(); rd.onload = function () { ta.value = parseTranscript(rd.result); }; rd.readAsText(f); };
+    go.onclick = async function () {
+      var tx = parseTranscript(ta.value);
+      if (tx.length < 40) { say(card, "Add the transcript first (choose the file or paste the text).", true); return; }
+      go.disabled = true; say(card, "Saving...", false);
+      try {
+        var r = await post({ action: "hiImport", consent: true, email: meta.email, name: meta.name, role: meta.role, panel: meta.panel, candidateSessionId: meta.candidateSessionId, transcript: tx, link: lk.value.trim() });
+        bar("Writing the AI summary...", null);
+        var ok = await runPipeline(r.hid, function (t) { bar(esc(t)); }, true);
+        barOff(); try { loadHistory(); } catch (e) {}
+        var m = document.getElementById("hu-modal"); if (m) m.remove(); view(r.hid);
+      } catch (e) { barOff(); say(card, e.message || String(e), true); go.disabled = false; }
+    };
+  }
+  function diag(ms) {
+    var pp = document.permissionsPolicy || document.featurePolicy, allowed = "unknown";
+    try { if (pp && pp.allowsFeature) allowed = pp.allowsFeature("display-capture") ? "yes" : "NO"; } catch (e) {}
+    var framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
+    return "Diagnostic: the browser answered after " + ms + " ms" + (ms < 400 ? " (almost instantly: no sharing box was shown, so something blocked it before you could answer; this is usually a company policy)" : " (slowly: the box was probably shown and closed or cancelled)") + ". Page allowed to capture the screen: " + allowed + ". Page opened inside another page: " + (framed ? "YES (this blocks it)" : "no") + ". Secure page: " + (window.isSecureContext ? "yes" : "NO") + ".";
+  }
+  async function beginMic(meta) {
+    var md = navigator.mediaDevices;
+    if (!md || !md.getUserMedia || typeof MediaRecorder === "undefined") throw new Error("Please use Chrome or Edge on a computer.");
+    var mic;
+    try { mic = await md.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true } }); }
+    catch (e) { throw new Error("The microphone was not allowed (" + (e && e.name || "error") + "). Click the lock icon next to the address, allow the Microphone for this site, and try again."); }
+    var hid;
+    try { var r0 = await post({ action: "hiStart", consent: true, email: meta.email, name: meta.name, role: meta.role, panel: meta.panel, candidateSessionId: meta.candidateSessionId }); hid = r0.hid; }
+    catch (e) { mic.getTracks().forEach(function (t) { t.stop(); }); throw e; }
+    var arec = new MediaRecorder(mic, { mimeType: MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/webm", audioBitsPerSecond: 24000 });
+    var au = new Up(hid, "a"), vu = { add: function () {}, finish: async function () { return true; }, blob: function () { return new Blob([]); } };
+    arec.ondataavailable = function (e) { if (e.data && e.data.size) au.add(e.data); };
+    var done = [new Promise(function (res) { arec.onstop = res; })];
+    R = { hid: hid, name: meta.name || meta.email, t0: Date.now(), vrec: { state: "inactive" }, arec: arec, vu: vu, au: au, streams: [mic], ac: { close: function () {} }, done: done, stopping: false, lock: null };
+    try { if (navigator.wakeLock) navigator.wakeLock.request("screen").then(function (l) { if (R) R.lock = l; }).catch(function () {}); } catch (e) {}
+    arec.start(5000);
+    R.tick = setInterval(function () { if (R && !R.stopping) bar("<span style='color:#F87171'>&#9679;</span> Recording (microphone only) " + esc(R.name) + " &nbsp; " + fmt((Date.now() - R.t0) / 1000) + " &nbsp;<small style='font-weight:400;color:#94A3B8'>keep this tab open</small>", { label: "Stop", fn: stop }); }, 1000);
+    bar("<span style='color:#F87171'>&#9679;</span> Recording (microphone only) " + esc(R.name), { label: "Stop", fn: stop });
+  }
   async function begin(meta) {
     var md = navigator.mediaDevices;
+    if (meta.micOnly) return beginMic(meta);
     if (!md || !md.getDisplayMedia || typeof MediaRecorder === "undefined") throw new Error("Please use Chrome or Edge on a computer.");
-    var ds;
+    var ds, tClick = Date.now();
     try { ds = await md.getDisplayMedia({ video: { frameRate: { ideal: 15 }, width: { max: 1920 } }, audio: true }); }
     catch (e) {
-      if (e && (e.name === "NotAllowedError" || /denied|permission/i.test(e.message || ""))) throw new Error("Screen sharing was not allowed. Click Start recording again, choose the Teams tab (Chrome Tab), and press Share. If the pick-a-tab box never appears: on a Mac turn on Screen Recording for Chrome/Edge in System Settings > Privacy & Security and restart the browser; on a company computer your IT team may block screen sharing: ask servicedesk@serigor.com. Also check the lock icon next to the address for a blocked screen-share setting.");
+      if (e && (e.name === "NotAllowedError" || /denied|permission/i.test(e.message || ""))) throw new Error(diag(Date.now() - tClick) + "\n\nScreen sharing was not allowed. Click Start recording again, choose the Teams tab (Chrome Tab), and press Share. If the pick-a-tab box never appears: on a Mac turn on Screen Recording for Chrome/Edge in System Settings > Privacy & Security and restart the browser; on a company computer your IT team may block screen sharing: ask servicedesk@serigor.com. Also check the lock icon next to the address for a blocked screen-share setting.");
       if (e && e.name === "NotFoundError") throw new Error("No screen or tab was available to share.");
       throw e;
     }
@@ -5510,9 +5589,9 @@ var HU = (function () {
   async function callRetry(o, tries) {
     var last; for (var i = 0; i < (tries || 2); i++) { try { return await post(o); } catch (e) { last = e; if (/sign in/i.test(e.message || "")) throw e; await sleep(2500); } } throw last;
   }
-  async function runPipeline(hid, say2) {
+  async function runPipeline(hid, say2, skipT) {
     try {
-      say2("Transcribing..."); var n = 1;
+      say2("Transcribing..."); var n = skipT ? 0 : 1;
       for (var p = 0; p < n; p++) { var r = await callRetry({ action: "hiTranscribe", hid: hid, part: p }, 2); n = r.parts || n; say2("Transcribing... part " + (p + 1) + " of " + n); if (r.done) break; }
       say2("Writing the AI summary..."); await callRetry({ action: "hiAnalyze", hid: hid }, 2); return true;
     } catch (e) { try { await post({ action: "hiFail", hid: hid, message: String(e.message || e).slice(0, 250) }); } catch (e2) {} return false; }
@@ -5554,10 +5633,11 @@ var HU = (function () {
     if (d.status === "Failed" && d.error) say(card, d.error, true);
     var btns = el("div", "display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;");
     if (d.hasVideo) { var w = el("button", "width:auto;margin:0;padding:6px 14px;", "Watch the video"); w.onclick = function () { PV.open("hvideo", d.id, d.name); }; btns.appendChild(w); }
+    if (d.link) { var lk = el("button", "width:auto;margin:0;padding:6px 14px;", "Open the Teams recording"); lk.onclick = function () { window.open(d.link, "_blank", "noopener"); }; btns.appendChild(lk); }
     if (d.transcript) { var dl = el("button", "width:auto;margin:0;padding:6px 14px;", "Download transcript"); dl.className = "secondary"; dl.onclick = function () { downloadBlob(new Blob([d.transcript], { type: "text/plain" }), (d.name || "human-interview").replace(/[^A-Za-z0-9]/g, "") + "_transcript.txt"); }; btns.appendChild(dl); }
     if (d.status !== "Recording" && d.status !== "Transcribing" && d.status !== "Analysing") {
       var rr = el("button", "width:auto;margin:0;padding:6px 14px;", d.status === "Done" ? "Run transcript + AI summary again" : "Retry transcript + AI summary"); rr.className = "secondary";
-      rr.onclick = async function () { rr.disabled = true; var ok = await runPipeline(d.id, function (t) { rr.textContent = t; }); try { loadHistory(); } catch (e) {} view(d.id); };
+      rr.onclick = async function () { rr.disabled = true; var ok = await runPipeline(d.id, function (t) { rr.textContent = t; }, !d.hasAudio); try { loadHistory(); } catch (e) {} view(d.id); };
       btns.appendChild(rr);
     }
     card.appendChild(btns);
