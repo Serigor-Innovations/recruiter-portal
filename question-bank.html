@@ -5451,7 +5451,13 @@ var HU = (function () {
   async function begin(meta) {
     var md = navigator.mediaDevices;
     if (!md || !md.getDisplayMedia || typeof MediaRecorder === "undefined") throw new Error("Please use Chrome or Edge on a computer.");
-    var ds = await md.getDisplayMedia({ video: { frameRate: { ideal: 15 }, width: { max: 1920 } }, audio: true });
+    var ds;
+    try { ds = await md.getDisplayMedia({ video: { frameRate: { ideal: 15 }, width: { max: 1920 } }, audio: true }); }
+    catch (e) {
+      if (e && (e.name === "NotAllowedError" || /denied|permission/i.test(e.message || ""))) throw new Error("Screen sharing was not allowed. Click Start recording again, choose the Teams tab (Chrome Tab), and press Share. If the pick-a-tab box never appears: on a Mac turn on Screen Recording for Chrome/Edge in System Settings > Privacy & Security and restart the browser; on a company computer your IT team may block screen sharing: ask servicedesk@serigor.com. Also check the lock icon next to the address for a blocked screen-share setting.");
+      if (e && e.name === "NotFoundError") throw new Error("No screen or tab was available to share.");
+      throw e;
+    }
     function stopAll(list) { list.forEach(function (s) { try { s && s.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} }); }
     if (!ds.getAudioTracks().length) { stopAll([ds]); throw new Error("No sound was shared, so the candidate's voice would be missing. Click Start again, choose the Teams TAB, and tick \"Also share tab audio\"."); }
     var mic = null;
