@@ -1229,7 +1229,7 @@ function renderHistory() {
     tb.appendChild(tr);
   });
   tbl.appendChild(tb); wrap.appendChild(tbl);
-  try { const all = document.getElementById("hx-all"); all.checked = rows.length > 0 && rows.every(function (h) { return window.__hxSelHas(h.sessionId); }); all.onchange = function () { HX.selAll(all.checked); }; HX.bar(); } catch (e) {}
+  try { const all = document.getElementById("hx-all"); all.checked = rows.length > 0 && rows.every(function (h) { return window.__hxSelHas(h.sessionId); }); all.onchange = function () { HX.selAll(all.checked); }; HX.grid(tbl, rows); HX.bar(); } catch (e) {}
 }
 function historyCsv() {
   const head = ["Sent On", "Session ID", "Candidate", "Email", "Role", "Password", "Hiring Manager Email", "Sent By", "Question Set", "Resume Questions", "Status", "Video Link", "ID Photo", "Integrity Risk", "Interview Link", "Questions Given"].concat((function () { try { return HX.csvHead(); } catch (e) { return []; } })());
@@ -4947,13 +4947,86 @@ var HX = (function () {
     else if (!s.ok) { n.style.color = "#FCA5A5"; n.textContent = "Candidate Sheet problem: " + s.error; }
     else { var m = HIST.filter(function (h) { return h.sheetMatched; }).length; n.style.color = "#94A3B8"; n.textContent = "Candidate Sheet connected (" + s.rows + " rows). Matched by email: " + m + " of " + HIST.length + " invitations."; }
   }
-  function intake(cell, h) {
-    if (h.sheetMatched && h.sheet) {
-      var det = el("details", "margin-top:4px;font-size:12px;"), sum = el("summary", "cursor:pointer;color:#60A5FA;", "Candidate details"); det.appendChild(sum);
-      var box = el("div", "margin-top:4px;min-width:220px;max-width:340px;");
-      Object.keys(h.sheet).forEach(function (k) { var v = h.sheet[k]; if (!v) return; var r = el("div", "padding:1px 0;"); r.appendChild(el("b", "", k + ": ")); r.appendChild(document.createTextNode(v)); box.appendChild(r); });
-      det.appendChild(box); cell.appendChild(det);
-    } else if (META.status && META.status.ok) { cell.appendChild(el("div", "font-size:11px;color:#94A3B8;margin-top:2px;", "No match in candidate Sheet")); }
+  function intake() { /* intake details are now columns in the grid (see grid()) */ }
+
+
+  // ----- dashboard grid: one row per candidate, every column side by side, pick the columns you want -----
+  var GC = { names: [], vis: {}, wide: true, loaded: false, search: "" };
+  var ESSENTIAL = /^(Candidate|Role|Status|Decision|Risk|Files)$/;
+  var DEFAULT_INTAKE = /mobile|phone|location|college|university|degree|graduation|notice|ctc|experience|skills?/i;
+  var HIDE_DEFAULT = /^(Password|Set|Sent by|Questions|ID)$/;
+  function loadPrefs() {
+    if (GC.loaded) return; GC.loaded = true;
+    try { var p = JSON.parse(localStorage.getItem("hxCols") || "null"); if (p) { GC.vis = p.vis || {}; GC.wide = p.wide !== false; } } catch (e) {}
+  }
+  function savePrefs() { try { localStorage.setItem("hxCols", JSON.stringify({ vis: GC.vis, wide: GC.wide })); } catch (e) {} }
+  function isVisible(name, k) {
+    if (Object.prototype.hasOwnProperty.call(GC.vis, name)) return !!GC.vis[name];
+    return k < 12 ? !HIDE_DEFAULT.test(name) : DEFAULT_INTAKE.test(name);
+  }
+  function cssEnsure() {
+    var st = document.getElementById("hx-grid-css"); if (st) return st;
+    st = document.createElement("style"); st.id = "hx-grid-css"; document.head.appendChild(st);
+    var base = document.createElement("style"); base.id = "hx-grid-base";
+    base.textContent = "table.hx-grid{border-collapse:separate;border-spacing:0;font-size:13px}table.hx-grid th,table.hx-grid td{white-space:nowrap;padding:6px 10px;border-bottom:1px solid #E2E8F0;vertical-align:top;text-align:left}" +
+      "table.hx-grid thead th{position:sticky;top:0;z-index:3;background:#F1F5F9}table.hx-grid td.hx-c{max-width:260px;overflow:hidden;text-overflow:ellipsis}" +
+      "table.hx-grid th:nth-child(1),table.hx-grid td:nth-child(1){position:sticky;left:0;z-index:2;background:#fff;min-width:34px}table.hx-grid thead th:nth-child(1){z-index:4;background:#F1F5F9}" +
+      "table.hx-grid th:nth-child(3),table.hx-grid td:nth-child(3){position:sticky;left:34px;z-index:2;background:#fff;box-shadow:2px 0 0 #E2E8F0}table.hx-grid thead th:nth-child(3){z-index:4;background:#F1F5F9}" +
+      "table.hx-grid tbody tr:hover td{background:#F8FAFC}table.hx-grid td.hx-wrap{white-space:normal;min-width:240px}" +
+      "#hist-table.hx-wide{max-height:76vh;overflow:auto;width:calc(100vw - 40px);margin-left:calc(50% - 50vw + 20px)}#hist-table.hx-narrow{max-height:76vh;overflow:auto}";
+    document.head.appendChild(base); return st;
+  }
+  function applyCols(tbl) {
+    var css = ""; GC.names.forEach(function (n, k) { if (!isVisible(n, k)) css += "table.hx-grid th:nth-child(" + (k + 2) + "),table.hx-grid td:nth-child(" + (k + 2) + "){display:none}"; });
+    cssEnsure().textContent = css;
+  }
+  function chip(txt, kind) {
+    var c = { "Move Ahead": "#16A34A", "Needs Review": "#D97706", "Reject": "#DC2626", "Low": "#16A34A", "Medium": "#D97706", "High": "#DC2626" }[txt]; if (!c) return null;
+    var e = document.createElement("span"); e.textContent = txt; e.style.cssText = "display:inline-block;padding:1px 8px;border-radius:10px;font-weight:600;color:#fff;background:" + c + ";"; return e;
+  }
+  function grid(tbl, rows) {
+    loadPrefs(); cssEnsure();
+    var wrap = document.getElementById("hist-table"); if (wrap) { wrap.classList.toggle("hx-wide", GC.wide); wrap.classList.toggle("hx-narrow", !GC.wide); }
+    tbl.classList.add("hx-grid");
+    var hr = tbl.querySelector("thead tr"), ths = [].slice.call(hr.children), keys = META.headers || [];
+    var names = ths.slice(1).map(function (t) { return t.textContent.trim(); });
+    var thD = document.createElement("th"); thD.textContent = "Decision"; hr.appendChild(thD); names.push("Decision");
+    keys.forEach(function (k) { var th = document.createElement("th"); th.textContent = k; hr.appendChild(th); names.push(k); });
+    GC.names = names;
+    [].slice.call(tbl.querySelectorAll("tbody tr")).forEach(function (tr, i) {
+      var h = rows[i]; if (!h) return;
+      var td = document.createElement("td"); var c = h.status === "Completed" ? (h.decision || "Awaiting analysis") : "";
+      var ch = chip(c); if (ch) td.appendChild(ch); else td.textContent = c; tr.appendChild(td);
+      keys.forEach(function (k) { var d = document.createElement("td"), v = h.sheet ? (h.sheet[k] || "") : ""; d.textContent = v; d.className = "hx-c"; if (v.length > 30) d.title = v; tr.appendChild(d); });
+      var rk = tr.children[10]; if (rk) { var rc = chip(rk.textContent); if (rc) { rk.textContent = ""; rk.appendChild(rc); } }
+    });
+    applyCols(tbl);
+  }
+  function columnsOpen() {
+    loadPrefs();
+    var card = modal("Choose columns", 640);
+    card.appendChild(el("p", "font-size:13px;color:#CBD5E1;margin:0 0 6px;", "Tick the columns you want in the History table. Your choice is remembered on this computer."));
+    var q = el("input", "width:100%;box-sizing:border-box;margin:4px 0 8px;"); q.type = "text"; q.placeholder = "Search columns..."; card.appendChild(q);
+    var btns = el("div", "display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;"); card.appendChild(btns);
+    var list = el("div", "display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 12px;"); card.appendChild(list);
+    function set(fn) { GC.names.forEach(function (n, k) { GC.vis[n] = fn(n, k); }); savePrefs(); draw(); renderHistory(); }
+    function b(t, fn) { var x = el("button", "width:auto;margin:0;padding:5px 12px;font-size:12px;min-height:0;", t); x.className = "secondary"; x.onclick = fn; btns.appendChild(x); }
+    b("Show all", function () { set(function () { return true; }); });
+    b("Essentials only", function () { set(function (n) { return ESSENTIAL.test(n); }); });
+    b("Reset to default", function () { GC.vis = {}; savePrefs(); draw(); renderHistory(); });
+    var wideB = el("label", "font-size:13px;display:flex;gap:6px;align-items:center;margin-left:auto;"); var wcb = document.createElement("input"); wcb.type = "checkbox"; wcb.style.cssText = "width:auto;margin:0;"; wcb.checked = GC.wide;
+    wcb.onchange = function () { GC.wide = wcb.checked; savePrefs(); renderHistory(); }; wideB.appendChild(wcb); wideB.appendChild(document.createTextNode("Use the full screen width")); btns.appendChild(wideB);
+    function draw() {
+      list.innerHTML = ""; var f = q.value.trim().toLowerCase();
+      GC.names.forEach(function (n, k) {
+        if (f && n.toLowerCase().indexOf(f) === -1) return;
+        var lab = el("label", "font-size:13px;display:flex;gap:6px;align-items:flex-start;"); var cb = document.createElement("input"); cb.type = "checkbox"; cb.style.cssText = "width:auto;margin:2px 0 0;"; cb.checked = isVisible(n, k);
+        cb.onchange = function () { GC.vis[n] = cb.checked; savePrefs(); applyCols(); renderHistory(); }; lab.appendChild(cb);
+        var t = el("span", "", n.length > 70 ? n.slice(0, 70) + "..." : n); t.title = n; lab.appendChild(t); list.appendChild(lab);
+      });
+      if (!GC.names.length) list.textContent = "Open the History list first.";
+    }
+    q.oninput = draw; draw();
   }
 
   // ----- selection -----
@@ -4971,7 +5044,7 @@ var HX = (function () {
     b.appendChild(el("b", "font-size:13px;", n + " selected"));
     function btn(txt, fn, off) { var x = el("button", "width:auto;margin:0;padding:5px 12px;font-size:12px;min-height:0;", txt); x.className = "secondary"; x.disabled = !!off; x.onclick = fn; b.appendChild(x); return x; }
     btn("Select all shown", function () { selAll(true); }); btn("Clear", function () { SEL = {}; renderHistory(); }, !n);
-    btn("Download report (CSV)", csv, !n); btn("AI shortlist", aiOpen, n < 2 && shown().length < 2);
+    btn("Columns", columnsOpen); btn("Download report (CSV)", csv, !n); btn("AI shortlist", aiOpen, n < 2 && shown().length < 2);
     if (FA.can()) btn("Share report", shareOpen, !n);
     var h = el("span", "font-size:11px;color:#94A3B8;", "Tick candidates (after using the filters above), then download, ask the AI, or share."); b.appendChild(h);
   }
@@ -5113,7 +5186,7 @@ var HX = (function () {
     inp.addEventListener("keydown", function (e) { if (e.key === "Enter") ver.click(); });
   }
   try { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", shareBoot); else shareBoot(); } catch (e) {}
-  return { meta: meta, intake: intake, selCell: selCell, selAll: selAll, bar: bar, csvVals: function (h) { return (META.headers || []).map(function (k) { return h.sheet ? h.sheet[k] || "" : ""; }); }, csvHead: function () { return META.headers || []; } };
+  return { grid: grid, meta: meta, intake: intake, selCell: selCell, selAll: selAll, bar: bar, csvVals: function (h) { return (META.headers || []).map(function (k) { return h.sheet ? h.sheet[k] || "" : ""; }); }, csvHead: function () { return META.headers || []; } };
 })();
 
 /* ---------- fixed question set per job ---------- */
