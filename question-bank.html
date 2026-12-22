@@ -5014,15 +5014,15 @@ var HX = (function () {
     b("Show all", function () { set(function () { return true; }); });
     b("Essentials only", function () { set(function (n) { return ESSENTIAL.test(n); }); });
     b("Reset to default", function () { GC.vis = {}; savePrefs(); draw(); renderHistory(); });
-    var wideB = el("label", "font-size:13px;display:flex;gap:6px;align-items:center;margin-left:auto;"); var wcb = document.createElement("input"); wcb.type = "checkbox"; wcb.style.cssText = "width:auto;margin:0;"; wcb.checked = GC.wide;
+    var wideB = el("label", "font-size:13px;display:flex;gap:8px;align-items:center;color:#E2E8F0;margin:0;padding:3px 0;font-weight:400;text-transform:none;letter-spacing:0;line-height:1.35;cursor:pointer;margin-left:auto;"); var wcb = document.createElement("input"); wcb.type = "checkbox"; wcb.style.cssText = "width:auto;margin:0;"; wcb.checked = GC.wide;
     wcb.onchange = function () { GC.wide = wcb.checked; savePrefs(); renderHistory(); }; wideB.appendChild(wcb); wideB.appendChild(document.createTextNode("Use the full screen width")); btns.appendChild(wideB);
     function draw() {
       list.innerHTML = ""; var f = q.value.trim().toLowerCase();
       GC.names.forEach(function (n, k) {
         if (f && n.toLowerCase().indexOf(f) === -1) return;
-        var lab = el("label", "font-size:13px;display:flex;gap:6px;align-items:flex-start;"); var cb = document.createElement("input"); cb.type = "checkbox"; cb.style.cssText = "width:auto;margin:2px 0 0;"; cb.checked = isVisible(n, k);
+        var lab = el("label", "font-size:13px;display:flex;gap:8px;align-items:flex-start;color:#E2E8F0;margin:0;padding:3px 0;font-weight:400;text-transform:none;letter-spacing:0;line-height:1.35;cursor:pointer;"); var cb = document.createElement("input"); cb.type = "checkbox"; cb.style.cssText = "width:auto;margin:2px 0 0;"; cb.checked = isVisible(n, k);
         cb.onchange = function () { GC.vis[n] = cb.checked; savePrefs(); applyCols(); renderHistory(); }; lab.appendChild(cb);
-        var t = el("span", "", n.length > 70 ? n.slice(0, 70) + "..." : n); t.title = n; lab.appendChild(t); list.appendChild(lab);
+        var t = el("span", "color:#E2E8F0;", n.length > 70 ? n.slice(0, 70) + "..." : n); t.title = n; lab.appendChild(t); list.appendChild(lab);
       });
       if (!GC.names.length) list.textContent = "Open the History list first.";
     }
