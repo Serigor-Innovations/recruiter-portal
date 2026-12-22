@@ -476,6 +476,7 @@
       <input type="text" id="hist-q" placeholder="Search name, email, role, ID..." oninput="renderHistory()" style="flex:1;min-width:180px;margin:0;">
       <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="loadHistory()">Refresh</button>
       <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="historyCsv()">Download CSV</button>
+      <button id="fa-open-btn" class="secondary" style="display:none;width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="FA.manage()">Share file access</button>
     </div>
     <div class="hist-filters" id="hist-filters">
       <div><label for="hist-role">Role</label><select id="hist-role" onchange="renderHistory()"></select></div>
@@ -1149,8 +1150,9 @@ function hideHistory() {
   document.getElementById("recruiter-view").classList.remove("hidden");
 }
 async function loadHistory() {
+  try { FA.probe(); } catch (e) {}
   const t = document.getElementById("hist-table"); t.textContent = "Loading...";
-  try { const d = await api({ action: "listHistory", key: recruiterKey() }); HIST = d.rows || []; histFillSelects(); renderHistory(); }
+  try { const d = await api({ action: "listHistory", key: recruiterKey() }); HIST = d.rows || []; try { HX.meta(d); } catch (e) {} histFillSelects(); renderHistory(); }
   catch (e) { t.textContent = e.message; }
 }
 const HIST_SELECTS = [["hist-role", "Role", function (h) { return h.role; }], ["hist-status", "Status", function (h) { return h.status; }],
@@ -1189,7 +1191,7 @@ function renderHistory() {
   const from = document.getElementById("hist-from").value ? new Date(document.getElementById("hist-from").value + "T00:00:00").getTime() : 0;
   const to = document.getElementById("hist-to").value ? new Date(document.getElementById("hist-to").value + "T23:59:59").getTime() : 0;
   const rows0 = HIST.filter(function (h) {
-    if (q && [h.name, h.email, h.role, h.sessionId, h.sentBy].join(" ").toLowerCase().indexOf(q) === -1) return false;
+    if (q && [h.name, h.email, h.role, h.sessionId, h.sentBy, h.sheet ? Object.keys(h.sheet).map(function (k) { return h.sheet[k]; }).join(" ") : ""].join(" ").toLowerCase().indexOf(q) === -1) return false;
     for (let i = 0; i < HIST_SELECTS.length; i++) { const v = document.getElementById(HIST_SELECTS[i][0]).value; if (v && HIST_SELECTS[i][2](h) !== v) return false; }
     if ((from || to) && !h.sentTs) return false;
     if (from && h.sentTs < from) return false;
@@ -1197,16 +1199,19 @@ function renderHistory() {
     return true;
   });
   const rows = histSorted(rows0);
+  window.__histShown = rows;
   document.getElementById("hist-count").textContent = HIST.length ? "Showing " + rows.length + " of " + HIST.length + " invitation(s)." + ((from || to) && HIST.some(function (h) { return !h.sentTs; }) ? " Older entries without a date are hidden while a date filter is on." : "") : "";
   const wrap = document.getElementById("hist-table"); wrap.innerHTML = "";
   if (!rows.length) { wrap.textContent = HIST.length ? "No match." : "No invitations logged yet."; return; }
   const tbl = document.createElement("table"); tbl.className = "bulk-tbl";
-  tbl.innerHTML = "<thead><tr><th>Sent</th><th>Candidate</th><th>Role</th><th>ID</th><th>Password</th><th>Status</th><th>Set</th><th>Sent by</th><th>Files</th><th>Risk</th><th>Questions</th></tr></thead>";
+  tbl.innerHTML = "<thead><tr><th><input type=\"checkbox\" id=\"hx-all\" aria-label=\"Select all shown\" style=\"width:auto;margin:0;\"></th><th>Sent</th><th>Candidate</th><th>Role</th><th>ID</th><th>Password</th><th>Status</th><th>Set</th><th>Sent by</th><th>Files</th><th>Risk</th><th>Questions</th></tr></thead>";
   const tb = document.createElement("tbody");
   rows.forEach(function (h) {
     const tr = document.createElement("tr");
     function cell(txt, cls) { const td = document.createElement("td"); td.textContent = txt; if (cls) td.className = cls; if (cls === "mono" || cls === "nw") td.style.whiteSpace = "nowrap"; tr.appendChild(td); return td; }
+    try { HX.selCell(tr, h); } catch (e) {}
     cell(h.sentOn, "nw"); const c2 = cell(h.name); c2.appendChild(document.createElement("br")); const sm = document.createElement("small"); sm.textContent = h.email; c2.appendChild(sm);
+    try { HX.intake(c2, h); } catch (e) {}
     cell(h.role); cell(h.sessionId, "mono"); cell(h.password, "mono"); cell(h.status, "nw");
     cell(h.mode + (h.resumeQs && h.resumeQs !== "No" ? " + " + h.resumeQs : "")); cell(h.sentBy);
     const f = document.createElement("td");
@@ -1215,6 +1220,7 @@ function renderHistory() {
     });
     if (h.status === "Completed") { const ra = document.createElement("a"); ra.href = "#"; ra.textContent = "Results"; ra.style.fontWeight = "700"; ra.onclick = function (ev) { ev.preventDefault(); historyResults(h.sessionId, h.name); }; f.insertBefore(ra, f.firstChild); f.insertBefore(document.createTextNode(" "), ra.nextSibling); if (typeof histAddReportLink === "function") histAddReportLink(f, h); }
     if (h.hasResume) { const rb = document.createElement("a"); rb.href = "#"; rb.textContent = "Resume"; rb.onclick = function (ev) { ev.preventDefault(); historyResume(h.sessionId, h.name); }; f.appendChild(rb); }
+    try { FA.rowLink(f, h); } catch (e) {}
     tr.appendChild(f); cell(h.risk || "");
     const qd = document.createElement("td"), det = document.createElement("details"), sum = document.createElement("summary");
     sum.textContent = "View"; sum.style.cursor = "pointer"; det.appendChild(sum);
@@ -1223,11 +1229,12 @@ function renderHistory() {
     tb.appendChild(tr);
   });
   tbl.appendChild(tb); wrap.appendChild(tbl);
+  try { const all = document.getElementById("hx-all"); all.checked = rows.length > 0 && rows.every(function (h) { return window.__hxSelHas(h.sessionId); }); all.onchange = function () { HX.selAll(all.checked); }; HX.bar(); } catch (e) {}
 }
 function historyCsv() {
-  const head = ["Sent On", "Session ID", "Candidate", "Email", "Role", "Password", "Hiring Manager Email", "Sent By", "Question Set", "Resume Questions", "Status", "Video Link", "ID Photo", "Integrity Risk", "Interview Link", "Questions Given"];
+  const head = ["Sent On", "Session ID", "Candidate", "Email", "Role", "Password", "Hiring Manager Email", "Sent By", "Question Set", "Resume Questions", "Status", "Video Link", "ID Photo", "Integrity Risk", "Interview Link", "Questions Given"].concat((function () { try { return HX.csvHead(); } catch (e) { return []; } })());
   const lines = [head.join(",")];
-  HIST.forEach(function (h) { lines.push([h.sentOn, h.sessionId, h.name, h.email, h.role, h.password, h.hmEmail, h.sentBy, h.mode, h.resumeQs, h.status, h.video, h.idPhoto, h.risk, h.link, h.questions].map(csvCell).join(",")); });
+  HIST.forEach(function (h) { lines.push([h.sentOn, h.sessionId, h.name, h.email, h.role, h.password, h.hmEmail, h.sentBy, h.mode, h.resumeQs, h.status, h.video, h.idPhoto, h.risk, h.link, h.questions].concat((function () { try { return HX.csvVals(h); } catch (e) { return []; } })()).map(csvCell).join(",")); });
   downloadBlob(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }), "invitation-history.csv");
 }
 function showRecruiter() {
@@ -4716,6 +4723,8 @@ function qbExtWarn() {
 }
 
 /* ---------- in-portal viewer for the interview video and ID photo (recruiter sign-in required) ---------- */
+// when a report link is open (window.__shareCtx), files are fetched with the link's session key instead of a recruiter sign-in
+function pvReq(x) { var c = window.__shareCtx; x.action = c ? "shGetFile" : "getPortalFile"; if (c) x.skey = c.skey; else x.key = recruiterKey(); return x; }
 var PV = (function () {
   var CH = 6 * 1048576, T = null;
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -4741,7 +4750,7 @@ var PV = (function () {
     card.appendChild(head); card.appendChild(body); wrap.appendChild(card); document.body.appendChild(wrap);
     wrap.addEventListener("click", function (e) { if (e.target === wrap) close(); });
     try {
-      var meta = await api({ action: "getPortalFile", key: recruiterKey(), sessionId: sid, kind: kind, meta: true });
+      var meta = await api(pvReq({ sessionId: sid, kind: kind, meta: true }));
       if (t.abort) return;
       if (!meta.size) throw new Error("The file is empty.");
       var n = Math.ceil(meta.size / CH), parts = new Array(n), next = 0, got = 0;
@@ -4750,7 +4759,7 @@ var PV = (function () {
           var i = next++; if (i >= n) return;
           var r = null;
           for (var att = 0; att < 3; att++) {
-            try { r = await api({ action: "getPortalFile", key: recruiterKey(), sessionId: sid, kind: kind, offset: i * CH, length: CH }); break; }
+            try { r = await api(pvReq({ sessionId: sid, kind: kind, offset: i * CH, length: CH })); break; }
             catch (e) { if (att === 2 || /sign in/i.test(e.message || "")) throw e; await sleep(900 * (att + 1)); }
           }
           parts[i] = new Uint8Array(b64ToBuf(r.data)); got++;
@@ -4792,6 +4801,320 @@ function viewAutoRun() {
   window.__pvAuto = sid + kind;
   PV.open(kind, sid, "");
 }
+
+/* ---------- share file access by email (History tab) ---------- */
+var FA = (function () {
+  var can = false, probedFor = "";
+  var css = document.createElement("style");
+  css.textContent = ".fa-row{display:none}body.fa-can .fa-row{display:inline}";
+  document.head.appendChild(css);
+  function el(tag, style, txt) { var e = document.createElement(tag); if (style) e.style.cssText = style; if (txt) e.textContent = txt; return e; }
+  function closeModal() { var m = document.getElementById("fa-modal"); if (m) m.remove(); }
+  function shell(title) {
+    closeModal();
+    var wrap = el("div", "position:fixed;inset:0;z-index:30000;background:rgba(2,6,23,.85);display:flex;align-items:center;justify-content:center;padding:16px;");
+    wrap.id = "fa-modal"; wrap.setAttribute("role", "dialog");
+    var card = el("div", "background:#0F172A;border:1px solid #334155;border-radius:12px;max-width:640px;width:100%;max-height:92vh;overflow:auto;color:#E2E8F0;font-family:system-ui,sans-serif;padding:16px 18px;");
+    var head = el("div", "display:flex;align-items:center;gap:10px;margin-bottom:10px;");
+    head.appendChild(el("div", "font-weight:700;font-size:16px;flex:1;", title));
+    var x = el("button", "width:auto;margin:0;padding:6px 14px;", "Close"); x.className = "secondary"; x.onclick = closeModal; head.appendChild(x);
+    card.appendChild(head); wrap.appendChild(card); document.body.appendChild(wrap);
+    wrap.addEventListener("click", function (e) { if (e.target === wrap) closeModal(); });
+    return card;
+  }
+  async function call(action, extra) {
+    var body = { action: action, key: recruiterKey() };
+    Object.keys(extra || {}).forEach(function (k) { body[k] = extra[k]; });
+    try { return await api(body); }
+    catch (e) {
+      if (/outside your company/i.test(e.message || "") && !body.confirmExternal) {
+        if (window.confirm(e.message + "\n\nGive access anyway?")) { body.confirmExternal = true; return await api(body); }
+        var c = new Error("Cancelled."); c.cancelled = true; throw c;
+      }
+      throw e;
+    }
+  }
+  // asks the server once per sign-in whether this person may manage file access, and shows the buttons if so
+  async function probe() {
+    var tok = recruiterKey(); if (!tok || probedFor === tok) return; probedFor = tok;
+    try {
+      var d = await api({ action: "faList", key: tok });
+      can = !!d.canManage; document.body.classList.toggle("fa-can", can);
+      var b = document.getElementById("fa-open-btn"); if (b) b.style.display = can ? "" : "none";
+    } catch (e) { can = false; }
+  }
+  function rowLink(cell, h) {
+    var a = document.createElement("a"); a.href = "#"; a.className = "fa-row"; a.textContent = "Share"; a.title = "Give someone access to this candidate's video, ID photo and resume";
+    a.onclick = function (ev) { ev.preventDefault(); shareOne(h); };
+    cell.appendChild(document.createTextNode(" ")); cell.appendChild(a);
+  }
+  function emailInput() { var i = el("input", "width:100%;margin:6px 0;box-sizing:border-box;"); i.type = "email"; i.placeholder = "name@company.com"; i.autocomplete = "off"; return i; }
+  function note(card, text, bad) { var n = card.querySelector(".fa-note"); if (!n) { n = el("div", "margin:8px 0;font-size:13px;", ""); n.className = "fa-note"; card.appendChild(n); } n.style.color = bad ? "#FCA5A5" : "#86EFAC"; n.textContent = text; }
+  var HOW = "They get an email from Google and can open the Drive links while signed in to Google with this address. For the report links inside the portal they also need a recruiter login (Sheet menu: Recruiter Access > Add recruiter).";
+
+  function shareOne(h) {
+    var card = shell("Share " + (h.name || "this candidate") + "'s files");
+    card.appendChild(el("p", "font-size:13px;color:#CBD5E1;margin:0 0 6px;", "Gives view-only access to this candidate's interview video, ID photo and resume. Nothing else."));
+    var inp = emailInput(); card.appendChild(inp);
+    var go = el("button", "width:auto;margin:6px 0;", "Give access");
+    go.onclick = async function () {
+      go.disabled = true;
+      try { var r = await call("faShareOne", { email: inp.value, sessionId: h.sessionId }); note(card, "Access given on " + r.files + " file(s). " + HOW, false); inp.value = ""; }
+      catch (e) { if (!e.cancelled) note(card, e.message, true); }
+      go.disabled = false;
+    };
+    card.appendChild(go);
+    var more = el("a", "display:block;margin-top:6px;font-size:13px;cursor:pointer;color:#93C5FD;", "Manage everyone's access"); more.onclick = function () { manage(); }; card.appendChild(more);
+    inp.focus();
+  }
+
+  async function manage() {
+    var card = shell("File access");
+    card.appendChild(el("p", "font-size:13px;color:#CBD5E1;margin:0 0 6px;", "Give a person view-only access to the videos, ID photos and resumes of ALL candidates. For just one candidate, use Share on that candidate's row."));
+    var inp = emailInput(); card.appendChild(inp);
+    var go = el("button", "width:auto;margin:6px 0;", "Give access to all candidates");
+    card.appendChild(go);
+    var listBox = el("div", "margin-top:12px;"); card.appendChild(listBox);
+    async function draw() {
+      listBox.textContent = "Loading...";
+      var d = await api({ action: "faList", key: recruiterKey() });
+      listBox.innerHTML = "";
+      listBox.appendChild(el("div", "font-weight:700;margin:6px 0;", "People given access here"));
+      if (!d.people || !d.people.length) listBox.appendChild(el("div", "font-size:13px;color:#94A3B8;", "Nobody yet."));
+      (d.people || []).forEach(function (p) {
+        var row = el("div", "display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #1E293B;");
+        var t = el("div", "flex:1;font-size:13px;");
+        t.appendChild(el("div", "font-weight:600;", p.email));
+        t.appendChild(el("div", "color:#94A3B8;", (p.all ? "All candidates" : "") + (p.all && p.candidates.length ? " + " : "") + (p.candidates.length ? "Candidates: " + p.candidates.join(", ") : "")));
+        var rm = el("button", "width:auto;margin:0;padding:5px 12px;", "Remove access"); rm.className = "secondary";
+        rm.onclick = async function () { if (!window.confirm("Remove all access for " + p.email + "?")) return; rm.disabled = true; try { await api({ action: "faRevokeAll", key: recruiterKey(), email: p.email }); await draw(); } catch (e) { note(card, e.message, true); rm.disabled = false; } };
+        row.appendChild(t); row.appendChild(rm); listBox.appendChild(row);
+      });
+      if (d.others && d.others.length) {
+        listBox.appendChild(el("div", "font-weight:700;margin:14px 0 4px;", "Also have access (added directly in Drive)"));
+        listBox.appendChild(el("div", "font-size:13px;color:#CBD5E1;", d.others.join(", ")));
+        listBox.appendChild(el("div", "font-size:12px;color:#94A3B8;margin-top:2px;", "Remove these in Google Drive (Share on each folder)."));
+      }
+    }
+    go.onclick = async function () {
+      go.disabled = true;
+      try { await call("faGrantAll", { email: inp.value }); note(card, "Access given. " + HOW, false); inp.value = ""; await draw(); }
+      catch (e) { if (!e.cancelled) note(card, e.message, true); }
+      go.disabled = false;
+    };
+    try { await draw(); } catch (e) { listBox.textContent = ""; note(card, e.message, true); }
+  }
+  return { probe: probe, rowLink: rowLink, manage: manage, can: function () { return can; } };
+})();
+
+/* ---------- History: intake details, selected-candidate report, AI shortlist, share report, public report link ---------- */
+var HX = (function () {
+  var SEL = {}, AI = {}, META = { headers: [], status: null };
+  function el(tag, css, txt) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (txt !== undefined && txt !== null) e.textContent = txt; return e; }
+  function count() { return Object.keys(SEL).length; }
+  function selected() { return HIST.filter(function (h) { return SEL[h.sessionId]; }); }
+  function shown() { return (window.__histShown || []); }
+  function modal(title, width) {
+    var old = document.getElementById("hx-modal"); if (old) old.remove();
+    var wrap = el("div", "position:fixed;inset:0;z-index:30000;background:rgba(2,6,23,.85);display:flex;align-items:center;justify-content:center;padding:16px;"); wrap.id = "hx-modal";
+    var card = el("div", "background:#0F172A;border:1px solid #334155;border-radius:12px;max-width:" + (width || 700) + "px;width:100%;max-height:92vh;overflow:auto;color:#E2E8F0;font-family:system-ui,sans-serif;padding:16px 18px;");
+    var head = el("div", "display:flex;align-items:center;gap:10px;margin-bottom:10px;"); head.appendChild(el("div", "font-weight:700;font-size:16px;flex:1;", title));
+    var x = el("button", "width:auto;margin:0;padding:6px 14px;", "Close"); x.className = "secondary"; x.onclick = function () { wrap.remove(); }; head.appendChild(x);
+    card.appendChild(head); wrap.appendChild(card); document.body.appendChild(wrap);
+    wrap.addEventListener("click", function (e) { if (e.target === wrap) wrap.remove(); });
+    return card;
+  }
+  function say(card, txt, bad) { var n = card.querySelector(".hx-note"); if (!n) { n = el("div", "margin:8px 0;font-size:13px;white-space:pre-wrap;"); n.className = "hx-note"; card.appendChild(n); } n.style.color = bad ? "#FCA5A5" : "#86EFAC"; n.textContent = txt; }
+  async function call(body) {
+    body.key = recruiterKey();
+    try { return await api(body); }
+    catch (e) {
+      if (/outside your company/i.test(e.message || "") && !body.confirmExternal) {
+        if (window.confirm(e.message + "\n\nGive access anyway?")) { body.confirmExternal = true; return await api(body); }
+        var c = new Error("Cancelled."); c.cancelled = true; throw c;
+      }
+      throw e;
+    }
+  }
+
+  // ----- intake Sheet details -----
+  function meta(d) {
+    META.headers = d.sheetHeaders || []; META.status = d.sheetStatus || null;
+    var n = document.getElementById("hx-sheetnote"), host = document.getElementById("hist-note");
+    if (!n && host) { n = el("div", "font-size:12px;margin-top:4px;"); n.id = "hx-sheetnote"; host.parentNode.insertBefore(n, host.nextSibling); }
+    if (!n) return; var s = META.status;
+    if (!s || !s.configured) { n.style.color = "#94A3B8"; n.textContent = "Candidate Sheet not connected. Sheet menu: Recruiter Access > Connect candidate Sheet... (paste its link) to see each candidate's submitted details here."; }
+    else if (!s.ok) { n.style.color = "#FCA5A5"; n.textContent = "Candidate Sheet problem: " + s.error; }
+    else { var m = HIST.filter(function (h) { return h.sheetMatched; }).length; n.style.color = "#94A3B8"; n.textContent = "Candidate Sheet connected (" + s.rows + " rows). Matched by email: " + m + " of " + HIST.length + " invitations."; }
+  }
+  function intake(cell, h) {
+    if (h.sheetMatched && h.sheet) {
+      var det = el("details", "margin-top:4px;font-size:12px;"), sum = el("summary", "cursor:pointer;color:#60A5FA;", "Candidate details"); det.appendChild(sum);
+      var box = el("div", "margin-top:4px;min-width:220px;max-width:340px;");
+      Object.keys(h.sheet).forEach(function (k) { var v = h.sheet[k]; if (!v) return; var r = el("div", "padding:1px 0;"); r.appendChild(el("b", "", k + ": ")); r.appendChild(document.createTextNode(v)); box.appendChild(r); });
+      det.appendChild(box); cell.appendChild(det);
+    } else if (META.status && META.status.ok) { cell.appendChild(el("div", "font-size:11px;color:#94A3B8;margin-top:2px;", "No match in candidate Sheet")); }
+  }
+
+  // ----- selection -----
+  function selCell(tr, h) {
+    var td = document.createElement("td"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!SEL[h.sessionId]; cb.setAttribute("aria-label", "Select " + h.name); cb.style.cssText = "width:auto;margin:0;";
+    cb.onchange = function () { if (cb.checked) SEL[h.sessionId] = 1; else delete SEL[h.sessionId]; bar(); };
+    td.appendChild(cb); tr.appendChild(td);
+  }
+  window.__hxSelHas = function (sid) { return !!SEL[sid]; };
+  function selAll(on) { shown().forEach(function (h) { if (on) SEL[h.sessionId] = 1; else delete SEL[h.sessionId]; }); renderHistory(); }
+  function bar() {
+    var b = document.getElementById("hx-bar");
+    if (!b) { var host = document.getElementById("hist-count"); if (!host) return; b = el("div", "display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0;padding:8px 10px;border:1px solid #334155;border-radius:8px;"); b.id = "hx-bar"; host.parentNode.insertBefore(b, host.nextSibling); }
+    b.innerHTML = ""; var n = count();
+    b.appendChild(el("b", "font-size:13px;", n + " selected"));
+    function btn(txt, fn, off) { var x = el("button", "width:auto;margin:0;padding:5px 12px;font-size:12px;min-height:0;", txt); x.className = "secondary"; x.disabled = !!off; x.onclick = fn; b.appendChild(x); return x; }
+    btn("Select all shown", function () { selAll(true); }); btn("Clear", function () { SEL = {}; renderHistory(); }, !n);
+    btn("Download report (CSV)", csv, !n); btn("AI shortlist", aiOpen, n < 2 && shown().length < 2);
+    if (FA.can()) btn("Share report", shareOpen, !n);
+    var h = el("span", "font-size:11px;color:#94A3B8;", "Tick candidates (after using the filters above), then download, ask the AI, or share."); b.appendChild(h);
+  }
+  function csv() {
+    var rows = selected(), keys = META.headers || [];
+    var head = ["Candidate", "Email", "Role", "Sent On", "Status", "Decision", "Integrity Risk"].concat(keys).concat(["AI rank", "AI fit", "AI verdict", "AI reason", "AI concerns"]);
+    var lines = [head.join(",")];
+    rows.forEach(function (h) {
+      var a = AI[h.sessionId] || {};
+      lines.push([h.name, h.email, h.role, h.sentOn, h.status, h.decision, h.risk].concat(keys.map(function (k) { return h.sheet ? h.sheet[k] || "" : ""; })).concat([a.rank || "", a.fit === undefined ? "" : a.fit, a.verdict || "", a.reason || "", a.concerns || ""]).map(csvCell).join(","));
+    });
+    downloadBlob(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }), "candidate-report.csv");
+  }
+
+  // ----- AI shortlist -----
+  function aiOpen() {
+    var pool = count() >= 2 ? selected() : shown().slice(0, 40);
+    if (pool.length < 2) return;
+    var card = modal("AI shortlist", 760);
+    card.appendChild(el("p", "font-size:13px;color:#CBD5E1;margin:0 0 6px;", "Describe who you are looking for. The AI compares " + pool.length + " candidate(s) " + (count() >= 2 ? "you ticked" : "currently shown (up to 40)") + " using their interview scores, summary, integrity risk, resume and the details from your candidate Sheet."));
+    var ta = el("textarea", "width:100%;box-sizing:border-box;min-height:84px;margin:6px 0;"); ta.placeholder = "e.g. Best 3 for Forward Deployed Engineer: strong communication, technical score above 6, low integrity risk, can join within 30 days";
+    try { ta.value = localStorage.getItem("hxAiPrompt") || ""; } catch (e) {} card.appendChild(ta);
+    card.appendChild(el("div", "font-size:12px;color:#94A3B8;margin-bottom:6px;", "Names, emails, phone numbers and addresses are NOT sent to the AI; candidates go as C1, C2... It never sees gender, age, religion or similar details and is told not to guess them. It only recommends: you decide."));
+    var go = el("button", "width:auto;margin:6px 0;", "Rank candidates"), out = el("div", "margin-top:10px;"); card.appendChild(go); card.appendChild(out);
+    go.onclick = async function () {
+      go.disabled = true; go.textContent = "Thinking... (up to a minute)"; out.innerHTML = "";
+      try { localStorage.setItem("hxAiPrompt", ta.value); } catch (e) {}
+      try {
+        var r = await api({ action: "aiShortlist", key: recruiterKey(), sessionIds: pool.map(function (h) { return h.sessionId; }), prompt: ta.value });
+        r.ranking.forEach(function (x) { AI[x.sessionId] = x; });
+        var by = {}; HIST.forEach(function (h) { by[h.sessionId] = h; });
+        out.appendChild(el("div", "font-size:13px;margin-bottom:8px;", r.summary));
+        r.ranking.forEach(function (x) {
+          var h = by[x.sessionId] || {}, col = x.verdict === "Shortlist" ? "#86EFAC" : x.verdict === "Maybe" ? "#FDE68A" : "#FCA5A5";
+          var row = el("div", "padding:8px 0;border-top:1px solid #1E293B;font-size:13px;");
+          var t = el("div", "font-weight:700;"); t.appendChild(document.createTextNode("#" + x.rank + "  " + (h.name || x.sessionId) + "  "));
+          var v = el("span", "color:" + col + ";", x.verdict + " (fit " + x.fit + ")"); t.appendChild(v); row.appendChild(t);
+          row.appendChild(el("div", "color:#CBD5E1;", x.reason)); if (x.concerns) row.appendChild(el("div", "color:#FCA5A5;", "Concern: " + x.concerns));
+          out.appendChild(row);
+        });
+        var tick = el("button", "width:auto;margin:10px 8px 0 0;", "Tick the shortlisted"); tick.onclick = function () { SEL = {}; r.ranking.forEach(function (x) { if (x.verdict === "Shortlist") SEL[x.sessionId] = 1; }); document.getElementById("hx-modal").remove(); renderHistory(); };
+        var dl = el("button", "width:auto;margin:10px 0 0;", "Tick all & download ranking"); dl.className = "secondary"; dl.onclick = function () { SEL = {}; r.ranking.forEach(function (x) { SEL[x.sessionId] = 1; }); renderHistory(); csv(); };
+        out.appendChild(tick); out.appendChild(dl); out.appendChild(el("div", "font-size:11px;color:#94A3B8;margin-top:8px;", r.note + " Model: " + r.model));
+      } catch (e) { say(card, e.message, true); }
+      go.disabled = false; go.textContent = "Rank candidates";
+    };
+  }
+
+  // ----- share the report -----
+  function shareOpen() {
+    var ids = selected().map(function (h) { return h.sessionId; }); if (!ids.length) return;
+    var card = modal("Share this report (" + ids.length + " candidate" + (ids.length > 1 ? "s" : "") + ")", 680);
+    card.appendChild(el("p", "font-size:13px;color:#CBD5E1;margin:0 0 6px;", "Give someone view-only access to the video, ID photo and resume of every selected candidate."));
+    var inp = el("input", "width:100%;box-sizing:border-box;margin:6px 0;"); inp.type = "email"; inp.placeholder = "name@company.com (any email)"; card.appendChild(inp);
+    var ttl = el("input", "width:100%;box-sizing:border-box;margin:6px 0;"); ttl.type = "text"; ttl.maxLength = 80; ttl.placeholder = "Optional title, e.g. FDE shortlist - December"; card.appendChild(ttl);
+    var row = el("div", "display:flex;flex-wrap:wrap;gap:8px;"); card.appendChild(row);
+    var link = el("button", "width:auto;margin:4px 0;", "Send secure link (any email)");
+    var drive = el("button", "width:auto;margin:4px 0;", "Give Google Drive access (Google accounts)"); drive.className = "secondary";
+    row.appendChild(link); row.appendChild(drive);
+    card.appendChild(el("div", "font-size:12px;color:#94A3B8;", "Secure link: works for Outlook, other companies' Microsoft 365, personal email, anything. The person gets an email, then a 6-digit code, and views everything inside this portal. It expires in 30 days and you can cancel it below. Candidate data is personal data: share only with people who need it."));
+    var lst = el("div", "margin-top:14px;"); card.appendChild(lst);
+    async function draw() {
+      try {
+        var d = await api({ action: "rsList", key: recruiterKey() }); lst.innerHTML = "";
+        lst.appendChild(el("div", "font-weight:700;margin:6px 0;", "Active secure links"));
+        if (!d.shares.length) lst.appendChild(el("div", "font-size:13px;color:#94A3B8;", "None."));
+        d.shares.forEach(function (s) {
+          var r = el("div", "display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #1E293B;font-size:13px;");
+          r.appendChild(el("div", "flex:1;", s.email + " - " + s.candidates + " candidate(s), until " + s.expires + (s.opened ? ", last opened " + s.opened : ", not opened yet")));
+          var c = el("button", "width:auto;margin:0;padding:4px 10px;", "Cancel link"); c.className = "secondary";
+          c.onclick = async function () { if (!window.confirm("Cancel the link for " + s.email + "?")) return; c.disabled = true; try { await api({ action: "rsRevoke", key: recruiterKey(), shareId: s.id }); draw(); } catch (e) { say(card, e.message, true); c.disabled = false; } };
+          r.appendChild(c); lst.appendChild(r);
+        });
+        lst.appendChild(el("div", "font-size:12px;color:#94A3B8;margin-top:6px;", "Google Drive access given here is listed and removed from the History tab > Share file access."));
+      } catch (e) { lst.textContent = ""; }
+    }
+    link.onclick = async function () {
+      link.disabled = true;
+      try { var r = await call({ action: "rsCreate", email: inp.value, sessionIds: ids, title: ttl.value, pageUrl: location.origin + location.pathname }); say(card, "Email sent with a secure link for " + r.candidates + " candidate(s). It works until " + r.expires + ".", false); inp.value = ""; draw(); }
+      catch (e) { if (!e.cancelled) say(card, e.message, true); }
+      link.disabled = false;
+    };
+    drive.onclick = async function () {
+      drive.disabled = true;
+      try { var r = await call({ action: "faShareMany", email: inp.value, sessionIds: ids }); say(card, "Drive access given on " + r.files + " file(s) for " + r.candidates + " candidate(s). Google emails the person; they open the links while signed in with that address.", false); inp.value = ""; }
+      catch (e) { if (!e.cancelled) say(card, e.message, true); }
+      drive.disabled = false;
+    };
+    draw();
+  }
+
+  // ----- the page the person sees when they open ?share=TOKEN (no recruiter login) -----
+  function shareBoot() {
+    var tok = ""; try { tok = (new URLSearchParams(location.search).get("share") || "").replace(/[^A-Za-z0-9]/g, ""); } catch (e) {}
+    if (tok.length < 32) return;
+    var wrap = el("div", "position:fixed;inset:0;z-index:20000;background:#020617;color:#E2E8F0;overflow:auto;font-family:system-ui,sans-serif;"); wrap.id = "hx-share";
+    var box = el("div", "max-width:760px;margin:0 auto;padding:28px 18px;"); wrap.appendChild(box); document.body.appendChild(wrap); document.body.style.overflow = "hidden";
+    box.appendChild(el("h2", "margin:0 0 6px;", "Candidate report"));
+    var msg = el("div", "font-size:14px;color:#CBD5E1;margin:8px 0;", "For your security we will email a 6-digit code to the address this link was sent to."); box.appendChild(msg);
+    var inp = el("input", "width:100%;box-sizing:border-box;margin:6px 0;display:none;"); inp.type = "text"; inp.inputMode = "numeric"; inp.maxLength = 8; inp.placeholder = "6-digit code"; inp.autocomplete = "one-time-code"; box.appendChild(inp);
+    var send = el("button", "width:auto;margin:6px 8px 6px 0;", "Email me a code"), ver = el("button", "width:auto;margin:6px 0;display:none;", "Open report"); box.appendChild(send); box.appendChild(ver);
+    var err = el("div", "color:#FCA5A5;font-size:13px;margin:8px 0;"); box.appendChild(err);
+    var list = el("div", ""); box.appendChild(list);
+    function fileBtn(label, fn) { var b = el("button", "width:auto;margin:2px 6px 2px 0;padding:4px 12px;font-size:12px;min-height:0;", label); b.className = "secondary"; b.onclick = fn; return b; }
+    async function resume(sid, name) {
+      try {
+        var r = await api({ action: "shGetFile", skey: window.__shareCtx.skey, sessionId: sid, kind: "resume" });
+        var bytes = new Uint8Array(b64ToBuf(r.data)), blob = new Blob([bytes], { type: r.mime || "application/octet-stream" }), a = document.createElement("a");
+        a.href = URL.createObjectURL(blob); a.download = r.name || "resume"; document.body.appendChild(a); a.click(); a.remove();
+      } catch (e) { err.textContent = e.message; }
+    }
+    function show(d) {
+      inp.style.display = "none"; send.style.display = "none"; ver.style.display = "none"; err.textContent = "";
+      msg.textContent = (d.title ? d.title + " - " : "") + d.candidates.length + " candidate(s). Files open inside this page; do not forward this link.";
+      list.innerHTML = "";
+      d.candidates.forEach(function (c) {
+        var r = el("div", "padding:10px 0;border-top:1px solid #1E293B;");
+        r.appendChild(el("div", "font-weight:700;", c.name || ("Candidate " + c.sessionId)));
+        r.appendChild(el("div", "font-size:13px;color:#94A3B8;", [c.role, c.status, c.decision && ("Decision: " + c.decision), c.risk && ("Integrity risk: " + c.risk)].filter(Boolean).join("  |  ")));
+        var f = el("div", "margin-top:6px;");
+        if (c.hasVideo) f.appendChild(fileBtn("Video", function () { PV.open("video", c.sessionId, c.name); }));
+        if (c.hasId) f.appendChild(fileBtn("ID photo", function () { PV.open("id", c.sessionId, c.name); }));
+        if (c.hasResume) f.appendChild(fileBtn("Resume", function () { resume(c.sessionId, c.name); }));
+        r.appendChild(f); list.appendChild(r);
+      });
+    }
+    send.onclick = async function () {
+      send.disabled = true; err.textContent = "";
+      try { var r = await api({ action: "rsCode", token: tok }); msg.textContent = "A code was sent to " + r.masked + ". It works for 10 minutes."; inp.style.display = ""; ver.style.display = ""; send.textContent = "Send a new code"; inp.focus(); }
+      catch (e) { err.textContent = e.message; }
+      setTimeout(function () { send.disabled = false; }, 30000);
+    };
+    ver.onclick = async function () {
+      ver.disabled = true; err.textContent = "";
+      try { var d = await api({ action: "rsVerify", token: tok, code: inp.value }); window.__shareCtx = { skey: d.skey }; show(d); }
+      catch (e) { err.textContent = e.message; }
+      ver.disabled = false;
+    };
+    inp.addEventListener("keydown", function (e) { if (e.key === "Enter") ver.click(); });
+  }
+  try { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", shareBoot); else shareBoot(); } catch (e) {}
+  return { meta: meta, intake: intake, selCell: selCell, selAll: selAll, bar: bar, csvVals: function (h) { return (META.headers || []).map(function (k) { return h.sheet ? h.sheet[k] || "" : ""; }); }, csvHead: function () { return META.headers || []; } };
+})();
 
 /* ---------- fixed question set per job ---------- */
 function bulkMode() { if (ADV.on) return "random"; const r = document.querySelector('input[name="bulk-qmode"]:checked'); return r ? r.value : "random"; }
