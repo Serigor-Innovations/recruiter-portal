@@ -490,7 +490,7 @@
       <div><label for="hist-to">Sent to</label><input type="date" id="hist-to" onchange="renderHistory()"></div>
       <div><label for="hist-sort">Sort by</label><select id="hist-sort" onchange="renderHistory()">
         <option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Candidate A&ndash;Z</option><option value="nameZ">Candidate Z&ndash;A</option>
-        <option value="role">Role A&ndash;Z</option><option value="status">Status (completed first)</option><option value="risk">Integrity risk (high first)</option><option value="decision">Decision (move ahead first)</option></select></div>
+        <option value="role">Role A&ndash;Z</option><option value="status">Status (completed first)</option><option value="risk">Integrity risk (high first)</option><option value="decision">Decision (move ahead first)</option><option value="avg">Average score (highest first)</option><option value="tech">Technical score (highest first)</option><option value="comm">Communication score (highest first)</option></select></div>
       <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="histClear()">Clear filters</button>
     </div>
     <div class="hint" id="hist-count" aria-live="polite"></div>
@@ -1183,6 +1183,9 @@ function histSorted(rows) {
     role: function (a, b) { return a.h.role.localeCompare(b.h.role) || a.h.name.localeCompare(b.h.name); },
     status: function (a, b) { return rank(["Completed", "Invited"], a.h.status) - rank(["Completed", "Invited"], b.h.status); },
     risk: function (a, b) { return rank(["High", "Medium", "Low"], a.h.risk) - rank(["High", "Medium", "Low"], b.h.risk); },
+    avg: function (a, b) { const f = function (h) { const s = window.__hxScore(h); return s.a === null ? -1 : s.a; }; return f(b.h) - f(a.h); },
+    tech: function (a, b) { const f = function (h) { return h.tech === "" || h.tech === undefined ? -1 : Number(h.tech); }; return f(b.h) - f(a.h); },
+    comm: function (a, b) { const f = function (h) { return h.comm === "" || h.comm === undefined ? -1 : Number(h.comm); }; return f(b.h) - f(a.h); },
     decision: function (a, b) { const L = ["Move Ahead", "Needs Review", "Awaiting analysis", "Reject"]; return rank(L, a.h.decision || "Awaiting analysis") - rank(L, b.h.decision || "Awaiting analysis"); }
   }[how] || function () { return 0; };
   return rows.map(function (h, i) { return { h: h, i: i }; }).sort(function (a, b) { return cmp(a, b) || a.i - b.i; }).map(function (x) { return x.h; });
@@ -1234,9 +1237,9 @@ function renderHistory() {
   try { const all = document.getElementById("hx-all"); all.checked = rows.length > 0 && rows.every(function (h) { return window.__hxSelHas(h.sessionId); }); all.onchange = function () { HX.selAll(all.checked); }; HX.grid(tbl, rows); HX.bar(); } catch (e) {}
 }
 function historyCsv() {
-  const head = ["Sent On", "Session ID", "Candidate", "Email", "Role", "Password", "Hiring Manager Email", "Sent By", "Question Set", "Resume Questions", "Status", "Video Link", "ID Photo", "Integrity Risk", "Interview Link", "Questions Given"].concat((function () { try { return HX.csvHead(); } catch (e) { return []; } })());
+  const head = ["Sent On", "Session ID", "Candidate", "Email", "Role", "Password", "Hiring Manager Email", "Sent By", "Question Set", "Resume Questions", "Status", "Video Link", "ID Photo", "Integrity Risk", "Interview Link", "Questions Given", "Communication Score", "Technical Score"].concat((function () { try { return HX.csvHead(); } catch (e) { return []; } })());
   const lines = [head.join(",")];
-  HIST.forEach(function (h) { lines.push([h.sentOn, h.sessionId, h.name, h.email, h.role, h.password, h.hmEmail, h.sentBy, h.mode, h.resumeQs, h.status, h.video, h.idPhoto, h.risk, h.link, h.questions].concat((function () { try { return HX.csvVals(h); } catch (e) { return []; } })()).map(csvCell).join(",")); });
+  HIST.forEach(function (h) { lines.push([h.sentOn, h.sessionId, h.name, h.email, h.role, h.password, h.hmEmail, h.sentBy, h.mode, h.resumeQs, h.status, h.video, h.idPhoto, h.risk, h.link, h.questions, h.comm === undefined ? "" : h.comm, h.tech === undefined ? "" : h.tech].concat((function () { try { return HX.csvVals(h); } catch (e) { return []; } })()).map(csvCell).join(",")); });
   downloadBlob(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }), "invitation-history.csv");
 }
 function showRecruiter() {
@@ -5039,10 +5042,10 @@ var HX = (function () {
 
   // ----- dashboard grid: one row per candidate, every column side by side, pick the columns you want -----
   var GC = { names: [], vis: {}, wide: true, loaded: false, search: "" };
-  var ESSENTIAL = /^(Form filled|Candidate|Role|Status|Decision|Risk|Files)$/;
+  var ESSENTIAL = /^(Form filled|Candidate|Role|Status|Decision|Communication|Technical|Average|Risk|Files)$/;
   var DEFAULT_INTAKE = /mobile|phone|location|college|university|degree|graduation|notice|ctc|experience/i;
   var HIDE_DEFAULT = /^(Password|Set|Sent by|Questions|ID)$/;
-  var ORDER = ["Form filled", "Candidate", "Sent", "Role", "Status", "Decision", "Risk", "Files", "ID", "Password", "Set", "Sent by", "Questions"];
+  var ORDER = ["Form filled", "Candidate", "Sent", "Role", "Status", "Decision", "Communication", "Technical", "Average", "Risk", "Files", "ID", "Password", "Set", "Sent by", "Questions"];
   var EXP = {};
   function loadPrefs() {
     if (GC.loaded) return; GC.loaded = true;
@@ -5090,6 +5093,16 @@ var HX = (function () {
     var c = CHIP[txt]; if (!c) return null;
     var e = document.createElement("span"); e.className = "hx-pill"; e.textContent = txt; e.style.cssText = "color:#fff;background:" + c + ";"; return e;
   }
+  function scoreOf(h) {
+    var c = h.comm === "" || h.comm === undefined ? null : Number(h.comm), t = h.tech === "" || h.tech === undefined ? null : Number(h.tech);
+    return { c: c, t: t, a: (c !== null && t !== null) ? Math.round((c + t) / 2 * 10) / 10 : null };
+  }
+  function scorePill(v) {
+    if (v === null || v === undefined || isNaN(v)) return null;
+    var e = document.createElement("span"); e.className = "hx-pill"; e.textContent = String(v);
+    e.style.cssText = "color:#fff;min-width:30px;text-align:center;background:" + (v > 7 ? "#16A34A" : v > 5 ? "#D97706" : "#DC2626") + ";"; e.title = "Out of 10. Above 5 counts as a pass."; return e;
+  }
+  window.__hxScore = scoreOf;
   function panel(h, tr, ncols) {
     var x = document.createElement("tr"); x.className = "hx-x"; var td = document.createElement("td"); td.colSpan = ncols; td.style.cssText = "padding:0;border-bottom:1px solid #93C5FD;";
     var w = document.getElementById("hist-table"), box = document.createElement("div"); box.className = "hx-pn"; box.style.width = Math.max(300, (w ? w.clientWidth : 900) - 2) + "px";
@@ -5104,7 +5117,7 @@ var HX = (function () {
     tbl.classList.add("hx-grid");
     var hr = tbl.querySelector("thead tr"), keys = META.headers || [];
     var baseNames = [].slice.call(hr.children).slice(1).map(function (t) { return t.textContent.trim(); });   // after the tick box
-    var all = ["Form filled"].concat(baseNames, ["Decision"], keys);
+    var all = ["Form filled"].concat(baseNames, ["Decision", "Communication", "Technical", "Average"], keys);
     var order = ORDER.filter(function (n) { return all.indexOf(n) !== -1; }).concat(all.filter(function (n) { return ORDER.indexOf(n) === -1; }));
     GC.names = order;
     var hasSheet = !!(META.status && META.status.ok);
@@ -5114,6 +5127,7 @@ var HX = (function () {
       var mk = function (txt) { var e = document.createElement(isHead ? "th" : "td"); e.textContent = txt; return e; };
       cellOf["Form filled"] = mk(isHead ? "Form filled" : "");
       cellOf["Decision"] = mk(isHead ? "Decision" : "");
+      ["Communication", "Technical", "Average"].forEach(function (n) { cellOf[n] = mk(isHead ? n : ""); });
       keys.forEach(function (k) { var e = mk(isHead ? k : (h && h.sheet ? (h.sheet[k] || "") : "")); if (isHead) e.title = k; else { e.className = "hx-c"; if (e.textContent.length > 30) e.title = e.textContent; } cellOf[k] = e; });
       return { cb: cb, cellOf: cellOf };
     }
@@ -5142,6 +5156,7 @@ var HX = (function () {
       } else if (hasSheet) { var x = el("span", "background:#CBD5E1;color:#475569;", "\u2715"); x.className = "hx-tick"; x.title = "Has not filled the candidate form"; ff.appendChild(x); }
       else ff.textContent = "-";
       var dec = h.status === "Completed" ? (h.decision || "Awaiting analysis") : "", dp = pill(dec); if (dp) c["Decision"].appendChild(dp); else c["Decision"].textContent = dec;
+      var scs = scoreOf(h); [["Communication", scs.c], ["Technical", scs.t], ["Average", scs.a]].forEach(function (x) { var pp = scorePill(x[1]); if (pp) c[x[0]].appendChild(pp); });
       var sc = c["Status"]; if (sc) { var sp = pill(sc.textContent); if (sp) { sc.textContent = ""; sc.appendChild(sp); } }
       var rk = c["Risk"]; if (rk) { var rp = pill(rk.textContent); if (rp) { rk.textContent = ""; rk.appendChild(rp); } }
       var se = c["Sent"]; if (se) { var m = /^(\d+ \w+ \d{4})\s+(\d+:\d+)$/.exec(h.sentOn || ""); if (m) { se.textContent = ""; se.appendChild(document.createTextNode(m[1])); se.appendChild(document.createElement("br")); se.appendChild(el("small", "color:#64748B;", m[2])); } }
@@ -5198,11 +5213,11 @@ var HX = (function () {
   }
   function csv() {
     var rows = selected(), keys = META.headers || [];
-    var head = ["Candidate", "Email", "Role", "Sent On", "Status", "Decision", "Integrity Risk"].concat(keys).concat(["AI rank", "AI fit", "AI verdict", "AI reason", "AI concerns"]);
+    var head = ["Candidate", "Email", "Role", "Sent On", "Status", "Decision", "Communication score", "Technical score", "Average score", "Integrity Risk"].concat(keys).concat(["AI rank", "AI fit", "AI verdict", "AI reason", "AI concerns"]);
     var lines = [head.join(",")];
     rows.forEach(function (h) {
       var a = AI[h.sessionId] || {};
-      lines.push([h.name, h.email, h.role, h.sentOn, h.status, h.decision, h.risk].concat(keys.map(function (k) { return h.sheet ? h.sheet[k] || "" : ""; })).concat([a.rank || "", a.fit === undefined ? "" : a.fit, a.verdict || "", a.reason || "", a.concerns || ""]).map(csvCell).join(","));
+      var sc2 = scoreOf(h); lines.push([h.name, h.email, h.role, h.sentOn, h.status, h.decision, sc2.c === null ? "" : sc2.c, sc2.t === null ? "" : sc2.t, sc2.a === null ? "" : sc2.a, h.risk].concat(keys.map(function (k) { return h.sheet ? h.sheet[k] || "" : ""; })).concat([a.rank || "", a.fit === undefined ? "" : a.fit, a.verdict || "", a.reason || "", a.concerns || ""]).map(csvCell).join(","));
     });
     downloadBlob(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }), "candidate-report.csv");
   }
