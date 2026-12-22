@@ -485,6 +485,7 @@
       <div><label for="hist-risk">Integrity risk</label><select id="hist-risk" onchange="renderHistory()"></select></div>
       <div><label for="hist-set">Question set</label><select id="hist-set" onchange="renderHistory()"></select></div>
       <div><label for="hist-by">Sent by</label><select id="hist-by" onchange="renderHistory()"></select></div>
+      <div id="hist-form-wrap"><label for="hist-form">Candidate form</label><select id="hist-form" onchange="renderHistory()"><option value="">All</option><option value="yes">Filled</option><option value="no">Not filled</option></select></div>
       <div><label for="hist-from">Sent from</label><input type="date" id="hist-from" onchange="renderHistory()"></div>
       <div><label for="hist-to">Sent to</label><input type="date" id="hist-to" onchange="renderHistory()"></div>
       <div><label for="hist-sort">Sort by</label><select id="hist-sort" onchange="renderHistory()">
@@ -1171,7 +1172,7 @@ function histFillSelects() {
 function histClear() {
   ["hist-q", "hist-from", "hist-to"].forEach(function (id) { document.getElementById(id).value = ""; });
   HIST_SELECTS.forEach(function (d) { document.getElementById(d[0]).value = ""; });
-  document.getElementById("hist-sort").value = "new"; renderHistory();
+  document.getElementById("hist-sort").value = "new"; document.getElementById("hist-form").value = ""; renderHistory();
 }
 function histSorted(rows) {
   const how = document.getElementById("hist-sort").value;
@@ -1193,6 +1194,7 @@ function renderHistory() {
   const rows0 = HIST.filter(function (h) {
     if (q && [h.name, h.email, h.role, h.sessionId, h.sentBy, h.sheet ? Object.keys(h.sheet).map(function (k) { return h.sheet[k]; }).join(" ") : ""].join(" ").toLowerCase().indexOf(q) === -1) return false;
     for (let i = 0; i < HIST_SELECTS.length; i++) { const v = document.getElementById(HIST_SELECTS[i][0]).value; if (v && HIST_SELECTS[i][2](h) !== v) return false; }
+    { const fv = document.getElementById("hist-form").value; if (fv && (fv === "yes") !== !!h.sheetMatched) return false; }
     if ((from || to) && !h.sentTs) return false;
     if (from && h.sentTs < from) return false;
     if (to && h.sentTs > to) return false;
@@ -4940,6 +4942,7 @@ var HX = (function () {
   // ----- intake Sheet details -----
   function meta(d) {
     META.headers = d.sheetHeaders || []; META.status = d.sheetStatus || null;
+    try { var fw = document.getElementById("hist-form-wrap"); if (fw) fw.style.display = (META.status && META.status.ok) ? "" : "none"; } catch (e) {}
     var n = document.getElementById("hx-sheetnote"), host = document.getElementById("hist-note");
     if (!n && host) { n = el("div", "font-size:12px;margin-top:4px;"); n.id = "hx-sheetnote"; host.parentNode.insertBefore(n, host.nextSibling); }
     if (!n) return; var s = META.status;
@@ -4952,9 +4955,11 @@ var HX = (function () {
 
   // ----- dashboard grid: one row per candidate, every column side by side, pick the columns you want -----
   var GC = { names: [], vis: {}, wide: true, loaded: false, search: "" };
-  var ESSENTIAL = /^(Candidate|Role|Status|Decision|Risk|Files)$/;
-  var DEFAULT_INTAKE = /mobile|phone|location|college|university|degree|graduation|notice|ctc|experience|skills?/i;
+  var ESSENTIAL = /^(Form filled|Candidate|Role|Status|Decision|Risk|Files)$/;
+  var DEFAULT_INTAKE = /mobile|phone|location|college|university|degree|graduation|notice|ctc|experience/i;
   var HIDE_DEFAULT = /^(Password|Set|Sent by|Questions|ID)$/;
+  var ORDER = ["Form filled", "Candidate", "Sent", "Role", "Status", "Decision", "Risk", "Files", "ID", "Password", "Set", "Sent by", "Questions"];
+  var EXP = {};
   function loadPrefs() {
     if (GC.loaded) return; GC.loaded = true;
     try { var p = JSON.parse(localStorage.getItem("hxCols") || "null"); if (p) { GC.vis = p.vis || {}; GC.wide = p.wide !== false; } } catch (e) {}
@@ -4962,45 +4967,104 @@ var HX = (function () {
   function savePrefs() { try { localStorage.setItem("hxCols", JSON.stringify({ vis: GC.vis, wide: GC.wide })); } catch (e) {} }
   function isVisible(name, k) {
     if (Object.prototype.hasOwnProperty.call(GC.vis, name)) return !!GC.vis[name];
-    return k < 12 ? !HIDE_DEFAULT.test(name) : DEFAULT_INTAKE.test(name);
+    if (k < ORDER.length) return !HIDE_DEFAULT.test(name);
+    return name.length <= 34 && DEFAULT_INTAKE.test(name);
   }
   function cssEnsure() {
     var st = document.getElementById("hx-grid-css"); if (st) return st;
     st = document.createElement("style"); st.id = "hx-grid-css"; document.head.appendChild(st);
     var base = document.createElement("style"); base.id = "hx-grid-base";
-    base.textContent = "table.hx-grid{border-collapse:separate;border-spacing:0;font-size:13px}table.hx-grid th,table.hx-grid td{white-space:nowrap;padding:6px 10px;border-bottom:1px solid #E2E8F0;vertical-align:top;text-align:left}" +
-      "table.hx-grid thead th{position:sticky;top:0;z-index:3;background:#F1F5F9}table.hx-grid td.hx-c{max-width:260px;overflow:hidden;text-overflow:ellipsis}" +
-      "table.hx-grid th:nth-child(1),table.hx-grid td:nth-child(1){position:sticky;left:0;z-index:2;background:#fff;min-width:34px}table.hx-grid thead th:nth-child(1){z-index:4;background:#F1F5F9}" +
-      "table.hx-grid th:nth-child(3),table.hx-grid td:nth-child(3){position:sticky;left:34px;z-index:2;background:#fff;box-shadow:2px 0 0 #E2E8F0}table.hx-grid thead th:nth-child(3){z-index:4;background:#F1F5F9}" +
-      "table.hx-grid tbody tr:hover td{background:#F8FAFC}table.hx-grid td.hx-wrap{white-space:normal;min-width:240px}" +
-      "#hist-table.hx-wide{max-height:76vh;overflow:auto;width:calc(100vw - 40px);margin-left:calc(50% - 50vw + 20px)}#hist-table.hx-narrow{max-height:76vh;overflow:auto}";
+    base.textContent = "table.hx-grid{border-collapse:separate;border-spacing:0;font-size:13px;color:#0F172A;background:#fff}" +
+      "table.hx-grid th,table.hx-grid td{white-space:nowrap;padding:9px 12px;border-bottom:1px solid #E8EDF3;vertical-align:middle;text-align:left}" +
+      "table.hx-grid thead th{position:sticky;top:0;z-index:3;background:#F8FAFC;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#64748B;border-bottom:1px solid #CBD5E1;max-width:240px;overflow:hidden;text-overflow:ellipsis}" +
+      "table.hx-grid td.hx-c{max-width:260px;overflow:hidden;text-overflow:ellipsis}" +
+      "table.hx-grid td.hx-s,table.hx-grid th.hx-s{position:sticky;z-index:2;background:#fff}table.hx-grid thead th.hx-s{z-index:4;background:#F8FAFC}" +
+      "table.hx-grid .hx-s0{left:0;min-width:40px;width:40px}table.hx-grid .hx-s1{left:40px;min-width:92px;width:92px}table.hx-grid .hx-s2{left:132px;box-shadow:2px 0 0 #E2E8F0;min-width:190px}" +
+      "table.hx-grid tbody tr.hx-r:hover td{background:#F1F5F9}table.hx-grid tbody tr.hx-open td{background:#EFF6FF}" +
+      ".hx-pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.5}" +
+      ".hx-tick{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font-weight:700;font-size:13px;color:#fff}" +
+      ".hx-tg{border:1px solid #93C5FD;background:#fff;color:#1D4ED8;border-radius:6px;padding:1px 8px;font-size:12px;cursor:pointer;margin-left:6px;width:auto;min-height:0;margin-top:0;margin-bottom:0}" +
+      ".hx-tg:hover{background:#DBEAFE}.hx-pn{box-sizing:border-box;position:sticky;left:0;padding:14px 18px;white-space:normal;background:#EFF6FF;border-top:2px solid #93C5FD}" +
+      ".hx-gr{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px 22px}.hx-gr b{display:block;font-size:11px;letter-spacing:.03em;text-transform:uppercase;color:#64748B;font-weight:600;margin-bottom:1px}.hx-gr div{font-size:13px;color:#0F172A;word-break:break-word}" +
+      "#hist-table.hx-wide,#hist-table.hx-narrow{max-height:78vh;overflow:auto;border:1px solid #E2E8F0;border-radius:10px;background:#fff}";
     document.head.appendChild(base); return st;
   }
-  function applyCols(tbl) {
-    var css = ""; GC.names.forEach(function (n, k) { if (!isVisible(n, k)) css += "table.hx-grid th:nth-child(" + (k + 2) + "),table.hx-grid td:nth-child(" + (k + 2) + "){display:none}"; });
+  function fit() {
+    var w = document.getElementById("hist-table"); if (!w) return;
+    w.style.marginLeft = "0"; w.style.width = "";
+    if (!GC.wide) return;
+    var r = w.getBoundingClientRect(); if (!r.width) return;
+    w.style.marginLeft = (16 - r.left) + "px"; w.style.width = (document.documentElement.clientWidth - 32) + "px";
+  }
+  window.addEventListener("resize", function () { try { fit(); } catch (e) {} });
+  function applyCols() {
+    var css = ""; GC.names.forEach(function (n, k) { if (!isVisible(n, k)) css += "table.hx-grid th:nth-child(" + (k + 2) + "),table.hx-grid td.hx-d:nth-child(" + (k + 2) + "){display:none}"; });
     cssEnsure().textContent = css;
   }
-  function chip(txt, kind) {
-    var c = { "Move Ahead": "#16A34A", "Needs Review": "#D97706", "Reject": "#DC2626", "Low": "#16A34A", "Medium": "#D97706", "High": "#DC2626" }[txt]; if (!c) return null;
-    var e = document.createElement("span"); e.textContent = txt; e.style.cssText = "display:inline-block;padding:1px 8px;border-radius:10px;font-weight:600;color:#fff;background:" + c + ";"; return e;
+  var CHIP = { "Move Ahead": "#16A34A", "Needs Review": "#D97706", "Reject": "#DC2626", "Low": "#16A34A", "Medium": "#D97706", "High": "#DC2626", "Completed": "#0F766E", "Invited": "#64748B", "Awaiting analysis": "#64748B" };
+  function pill(txt) {
+    var c = CHIP[txt]; if (!c) return null;
+    var e = document.createElement("span"); e.className = "hx-pill"; e.textContent = txt; e.style.cssText = "color:#fff;background:" + c + ";"; return e;
+  }
+  function panel(h, tr, ncols) {
+    var x = document.createElement("tr"); x.className = "hx-x"; var td = document.createElement("td"); td.colSpan = ncols; td.style.cssText = "padding:0;border-bottom:1px solid #93C5FD;";
+    var w = document.getElementById("hist-table"), box = document.createElement("div"); box.className = "hx-pn"; box.style.width = Math.max(300, (w ? w.clientWidth : 900) - 2) + "px";
+    var t = el("div", "font-weight:700;font-size:14px;margin-bottom:10px;", "Candidate form: " + (h.name || "")); box.appendChild(t);
+    var g = el("div", ""); g.className = "hx-gr";
+    Object.keys(h.sheet || {}).forEach(function (k) { var v = h.sheet[k]; if (!v) return; var c = document.createElement("div"); c.appendChild(el("b", "", k)); c.appendChild(el("div", "", v)); g.appendChild(c); });
+    box.appendChild(g); td.appendChild(box); x.appendChild(td); return x;
   }
   function grid(tbl, rows) {
     loadPrefs(); cssEnsure();
     var wrap = document.getElementById("hist-table"); if (wrap) { wrap.classList.toggle("hx-wide", GC.wide); wrap.classList.toggle("hx-narrow", !GC.wide); }
     tbl.classList.add("hx-grid");
-    var hr = tbl.querySelector("thead tr"), ths = [].slice.call(hr.children), keys = META.headers || [];
-    var names = ths.slice(1).map(function (t) { return t.textContent.trim(); });
-    var thD = document.createElement("th"); thD.textContent = "Decision"; hr.appendChild(thD); names.push("Decision");
-    keys.forEach(function (k) { var th = document.createElement("th"); th.textContent = k; hr.appendChild(th); names.push(k); });
-    GC.names = names;
+    var hr = tbl.querySelector("thead tr"), keys = META.headers || [];
+    var baseNames = [].slice.call(hr.children).slice(1).map(function (t) { return t.textContent.trim(); });   // after the tick box
+    var all = ["Form filled"].concat(baseNames, ["Decision"], keys);
+    var order = ORDER.filter(function (n) { return all.indexOf(n) !== -1; }).concat(all.filter(function (n) { return ORDER.indexOf(n) === -1; }));
+    GC.names = order;
+    var hasSheet = !!(META.status && META.status.ok);
+    function build(cells0, isHead, h) {
+      var cb = cells0[0], cellOf = {};
+      baseNames.forEach(function (n, i) { cellOf[n] = cells0[i + 1]; });
+      var mk = function (txt) { var e = document.createElement(isHead ? "th" : "td"); e.textContent = txt; return e; };
+      cellOf["Form filled"] = mk(isHead ? "Form filled" : "");
+      cellOf["Decision"] = mk(isHead ? "Decision" : "");
+      keys.forEach(function (k) { var e = mk(isHead ? k : (h && h.sheet ? (h.sheet[k] || "") : "")); if (isHead) e.title = k; else { e.className = "hx-c"; if (e.textContent.length > 30) e.title = e.textContent; } cellOf[k] = e; });
+      return { cb: cb, cellOf: cellOf };
+    }
+    var ncols = order.length + 1;
+    function place(tr, b, isHead) {
+      while (tr.firstChild) tr.removeChild(tr.firstChild);
+      b.cb.classList.add("hx-s", "hx-s0"); tr.appendChild(b.cb);
+      order.forEach(function (n, k) { var c = b.cellOf[n]; if (!c) c = document.createElement(isHead ? "th" : "td"); c.classList.add("hx-d"); if (n === "Form filled") c.classList.add("hx-s", "hx-s1"); if (n === "Candidate") c.classList.add("hx-s", "hx-s2"); tr.appendChild(c); });
+    }
+    place(hr, build([].slice.call(hr.children), true), true);
     [].slice.call(tbl.querySelectorAll("tbody tr")).forEach(function (tr, i) {
       var h = rows[i]; if (!h) return;
-      var td = document.createElement("td"); var c = h.status === "Completed" ? (h.decision || "Awaiting analysis") : "";
-      var ch = chip(c); if (ch) td.appendChild(ch); else td.textContent = c; tr.appendChild(td);
-      keys.forEach(function (k) { var d = document.createElement("td"), v = h.sheet ? (h.sheet[k] || "") : ""; d.textContent = v; d.className = "hx-c"; if (v.length > 30) d.title = v; tr.appendChild(d); });
-      var rk = tr.children[10]; if (rk) { var rc = chip(rk.textContent); if (rc) { rk.textContent = ""; rk.appendChild(rc); } }
+      tr.classList.add("hx-r");
+      var b = build([].slice.call(tr.children), false, h), c = b.cellOf;
+      // Form filled: tick / cross, with a toggle that opens all the candidate's form answers across the full width
+      var ff = c["Form filled"];
+      if (h.sheetMatched) {
+        var t = el("span", "background:#16A34A;", "\u2713"); t.className = "hx-tick"; t.title = "Filled the candidate form"; ff.appendChild(t);
+        var tg = document.createElement("button"); tg.type = "button"; tg.className = "hx-tg"; tg.textContent = EXP[h.sessionId] ? "\u25BE" : "\u25B8"; tg.title = "Show or hide the candidate's form answers"; tg.setAttribute("aria-expanded", EXP[h.sessionId] ? "true" : "false");
+        tg.onclick = function () {
+          var open = tr.classList.toggle("hx-open"), nx = tr.nextSibling;
+          if (open) { EXP[h.sessionId] = 1; tr.parentNode.insertBefore(panel(h, tr, ncols), tr.nextSibling); } else { delete EXP[h.sessionId]; if (nx && nx.classList && nx.classList.contains("hx-x")) nx.remove(); }
+          tg.textContent = open ? "\u25BE" : "\u25B8"; tg.setAttribute("aria-expanded", open ? "true" : "false");
+        };
+        ff.appendChild(tg);
+      } else if (hasSheet) { var x = el("span", "background:#CBD5E1;color:#475569;", "\u2715"); x.className = "hx-tick"; x.title = "Has not filled the candidate form"; ff.appendChild(x); }
+      else ff.textContent = "-";
+      var dec = h.status === "Completed" ? (h.decision || "Awaiting analysis") : "", dp = pill(dec); if (dp) c["Decision"].appendChild(dp); else c["Decision"].textContent = dec;
+      var sc = c["Status"]; if (sc) { var sp = pill(sc.textContent); if (sp) { sc.textContent = ""; sc.appendChild(sp); } }
+      var rk = c["Risk"]; if (rk) { var rp = pill(rk.textContent); if (rp) { rk.textContent = ""; rk.appendChild(rp); } }
+      var se = c["Sent"]; if (se) { var m = /^(\d+ \w+ \d{4})\s+(\d+:\d+)$/.exec(h.sentOn || ""); if (m) { se.textContent = ""; se.appendChild(document.createTextNode(m[1])); se.appendChild(document.createElement("br")); se.appendChild(el("small", "color:#64748B;", m[2])); } }
+      place(tr, b, false);
+      if (EXP[h.sessionId] && h.sheetMatched) { tr.classList.add("hx-open"); tr.parentNode.insertBefore(panel(h, tr, ncols), tr.nextSibling); }
     });
-    applyCols(tbl);
+    applyCols(); fit();
   }
   function columnsOpen() {
     loadPrefs();
