@@ -4911,7 +4911,11 @@ var FA = (function () {
 
 /* ---------- History: intake details, selected-candidate report, AI shortlist, share report, public report link ---------- */
 var HX = (function () {
-  var SEL = {}, AI = {}, META = { headers: [], status: null };
+  var SEL = {}, AI = {}, META = { headers: [], status: null }, CAN_SHARE = false, PROBED = "";
+  function probeShare() {
+    var tok = recruiterKey(); if (!tok || PROBED === tok) return; PROBED = tok;
+    api({ action: "rsList", key: tok }).then(function () { CAN_SHARE = true; bar(); }).catch(function () { CAN_SHARE = false; });
+  }
   function el(tag, css, txt) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (txt !== undefined && txt !== null) e.textContent = txt; return e; }
   function count() { return Object.keys(SEL).length; }
   function selected() { return HIST.filter(function (h) { return SEL[h.sessionId]; }); }
@@ -4941,6 +4945,7 @@ var HX = (function () {
 
   // ----- intake Sheet details -----
   function meta(d) {
+    try { probeShare(); } catch (e) {}
     META.headers = d.sheetHeaders || []; META.status = d.sheetStatus || null;
     try { var fw = document.getElementById("hist-form-wrap"); if (fw) fw.style.display = (META.status && META.status.ok) ? "" : "none"; } catch (e) {}
     var n = document.getElementById("hx-sheetnote"), host = document.getElementById("hist-note");
@@ -5109,7 +5114,7 @@ var HX = (function () {
     function btn(txt, fn, off) { var x = el("button", "width:auto;margin:0;padding:5px 12px;font-size:12px;min-height:0;", txt); x.className = "secondary"; x.disabled = !!off; x.onclick = fn; b.appendChild(x); return x; }
     btn("Select all shown", function () { selAll(true); }); btn("Clear", function () { SEL = {}; renderHistory(); }, !n);
     btn("Columns", columnsOpen); btn("Download report (CSV)", csv, !n); btn("AI shortlist", aiOpen, n < 2 && shown().length < 2);
-    if (FA.can()) btn("Share report", shareOpen, !n);
+    if (CAN_SHARE) btn("Share report", shareOpen, !n);
     var h = el("span", "font-size:11px;color:#94A3B8;", "Tick candidates (after using the filters above), then download, ask the AI, or share."); b.appendChild(h);
   }
   function csv() {
