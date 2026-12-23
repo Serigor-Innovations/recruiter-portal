@@ -5226,16 +5226,27 @@ var HX = (function () {
 
   // ----- AI shortlist -----
   function aiOpen() {
-    var pool = count() >= 2 ? selected() : shown().slice(0, 40);
-    if (pool.length < 2) return;
-    var card = modal("AI shortlist", 760);
-    card.appendChild(el("p", "font-size:13px;color:#CBD5E1;margin:0 0 6px;", "Describe who you are looking for. The AI compares " + pool.length + " candidate(s) " + (count() >= 2 ? "you ticked" : "currently shown (up to 40)") + " using their interview scores, summary, integrity risk, resume and the details from your candidate Sheet."));
-    var ta = el("textarea", "width:100%;box-sizing:border-box;min-height:84px;margin:6px 0;"); ta.placeholder = "e.g. Best 3 for Forward Deployed Engineer: strong communication, technical score above 6, low integrity risk, can join within 30 days";
+    var old = document.getElementById("hx-ai"); if (old) { old.remove(); return; }
+    var host = document.getElementById("hx-bar"); if (!host) return;
+    function poolNow() { return count() >= 2 ? selected() : shown().slice(0, 40); }
+    if (poolNow().length < 2) return;
+    // an inline panel under the toolbar (not a pop-up), so the prompt, the results and the candidate table are all on one screen
+    var card = el("div", "margin:8px 0;padding:12px 14px;border:1px solid #334155;border-radius:10px;background:#0F172A;color:#E2E8F0;font-family:system-ui,sans-serif;"); card.id = "hx-ai";
+    var head = el("div", "display:flex;align-items:center;gap:10px;margin-bottom:6px;"); head.appendChild(el("div", "font-weight:700;font-size:15px;flex:1;", "AI shortlist"));
+    var x = el("button", "width:auto;margin:0;padding:4px 12px;font-size:12px;min-height:0;", "Close"); x.className = "secondary"; x.onclick = function () { card.remove(); }; head.appendChild(x); card.appendChild(head);
+    var desc = el("p", "font-size:13px;color:#CBD5E1;margin:0 0 6px;"); card.appendChild(desc);
+    function descNow() { var pl = poolNow(); desc.textContent = "Describe who you are looking for. The AI compares " + pl.length + " candidate(s) " + (count() >= 2 ? "you ticked" : "currently shown (up to 40)") + " using their interview scores, summary, integrity risk, resume and the details from your candidate Sheet."; }
+    descNow();
+    var ta = el("textarea", "width:100%;box-sizing:border-box;min-height:64px;margin:6px 0;"); ta.placeholder = "e.g. Best 3 for Forward Deployed Engineer: strong communication, technical score above 6, low integrity risk, can join within 30 days";
     try { ta.value = localStorage.getItem("hxAiPrompt") || ""; } catch (e) {} card.appendChild(ta);
-    card.appendChild(el("div", "font-size:12px;color:#94A3B8;margin-bottom:6px;", "Names, emails, phone numbers and addresses are NOT sent to the AI; candidates go as C1, C2... It never sees gender, age, religion or similar details and is told not to guess them. It only recommends: you decide."));
-    var go = el("button", "width:auto;margin:6px 0;", "Rank candidates"), out = el("div", "margin-top:10px;"); card.appendChild(go); card.appendChild(out);
+    var go = el("button", "width:auto;margin:6px 10px 6px 0;", "Rank candidates"); card.appendChild(go);
+    card.appendChild(el("span", "font-size:12px;color:#94A3B8;", "Names, emails, phone numbers and addresses are NOT sent to the AI; candidates go as C1, C2... It never sees gender, age, religion or similar details and is told not to guess them. It only recommends: you decide."));
+    var out = el("div", "margin-top:10px;"); card.appendChild(out);
+    host.parentNode.insertBefore(card, host.nextSibling); try { ta.focus(); } catch (e) {}
     go.onclick = async function () {
-      go.disabled = true; go.textContent = "Thinking... (up to a minute)"; out.innerHTML = "";
+      var pool = poolNow(); descNow();
+      if (pool.length < 2) { say(card, "Show or tick at least 2 candidates first.", true); return; }
+      go.disabled = true; go.textContent = "Thinking... (up to a minute)"; out.innerHTML = ""; var nt = card.querySelector(".hx-note"); if (nt) nt.textContent = "";
       try { localStorage.setItem("hxAiPrompt", ta.value); } catch (e) {}
       try {
         var r = await api({ action: "aiShortlist", key: recruiterKey(), sessionIds: pool.map(function (h) { return h.sessionId; }), prompt: ta.value });
@@ -5250,9 +5261,10 @@ var HX = (function () {
           row.appendChild(el("div", "color:#CBD5E1;", x.reason)); if (x.concerns) row.appendChild(el("div", "color:#FCA5A5;", "Concern: " + x.concerns));
           out.appendChild(row);
         });
-        var tick = el("button", "width:auto;margin:10px 8px 0 0;", "Tick the shortlisted"); tick.onclick = function () { SEL = {}; r.ranking.forEach(function (x) { if (x.verdict === "Shortlist") SEL[x.sessionId] = 1; }); document.getElementById("hx-modal").remove(); renderHistory(); };
-        var dl = el("button", "width:auto;margin:10px 0 0;", "Tick all & download ranking"); dl.className = "secondary"; dl.onclick = function () { SEL = {}; r.ranking.forEach(function (x) { SEL[x.sessionId] = 1; }); renderHistory(); csv(); };
+        var tick = el("button", "width:auto;margin:10px 8px 0 0;", "Tick the shortlisted"); tick.onclick = function () { SEL = {}; r.ranking.forEach(function (x) { if (x.verdict === "Shortlist") SEL[x.sessionId] = 1; }); renderHistory(); descNow(); };
+        var dl = el("button", "width:auto;margin:10px 0 0;", "Tick all & download ranking"); dl.className = "secondary"; dl.onclick = function () { SEL = {}; r.ranking.forEach(function (x) { SEL[x.sessionId] = 1; }); renderHistory(); csv(); descNow(); };
         out.appendChild(tick); out.appendChild(dl); out.appendChild(el("div", "font-size:11px;color:#94A3B8;margin-top:8px;", r.note + " Model: " + r.model));
+        try { out.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) {}
       } catch (e) { say(card, e.message, true); }
       go.disabled = false; go.textContent = "Rank candidates";
     };
