@@ -492,6 +492,7 @@
       <div><label for="hist-sort">Sort by</label><select id="hist-sort" onchange="renderHistory()">
         <option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Candidate A&ndash;Z</option><option value="nameZ">Candidate Z&ndash;A</option>
         <option value="role">Role A&ndash;Z</option><option value="status">Status (completed first)</option><option value="risk">Integrity risk (high first)</option><option value="decision">Decision (move ahead first)</option><option value="avg">Average score (highest first)</option><option value="tech">Technical score (highest first)</option><option value="comm">Communication score (highest first)</option></select></div>
+      <div><label for="hist-sort2">Then by</label><select id="hist-sort2" onchange="renderHistory()"><option value="">(none)</option></select></div>
       <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="histClear()">Clear filters</button>
     </div>
     <div class="hint" id="hist-count" aria-live="polite"></div>
@@ -1160,23 +1161,25 @@ async function loadHistory() {
 const HIST_SELECTS = [["hist-role", "Role", function (h) { return h.role; }], ["hist-status", "Status", function (h) { return h.status; }],
   ["hist-decision", "Decision", function (h) { return h.status === "Completed" ? (h.decision || "Awaiting analysis") : ""; }], ["hist-risk", "Risk", function (h) { return h.risk; }],
   ["hist-set", "Set", function (h) { return /^Fixed/.test(h.mode) ? "Fixed set" : /^Random/.test(h.mode) ? "Random set" : ""; }], ["hist-by", "Sender", function (h) { return h.sentBy; }]];
+function msGet(id) { const el = document.getElementById(id); if (!el) return []; return [].slice.call(el.options).filter(function (o) { return o.selected && o.value; }).map(function (o) { return o.value; }); }
 function histFillSelects() {
   HIST_SELECTS.forEach(function (d) {
-    const el = document.getElementById(d[0]), cur = el.value, vals = [];
+    const el = document.getElementById(d[0]), cur = msGet(d[0]), vals = [];
     HIST.forEach(function (h) { const v = d[2](h); if (v && vals.indexOf(v) === -1) vals.push(v); });
     vals.sort();
     el.innerHTML = ""; const all = document.createElement("option"); all.value = ""; all.textContent = "All"; el.appendChild(all);
     vals.forEach(function (v) { const o = document.createElement("option"); o.value = v; o.textContent = v; el.appendChild(o); });
-    el.value = vals.indexOf(cur) !== -1 ? cur : "";
+    [].slice.call(el.options).forEach(function (o) { o.selected = cur.indexOf(o.value) !== -1; });
   });
 }
 function histClear() {
   ["hist-q", "hist-from", "hist-to"].forEach(function (id) { document.getElementById(id).value = ""; });
   HIST_SELECTS.forEach(function (d) { document.getElementById(d[0]).value = ""; });
-  document.getElementById("hist-sort").value = "new"; document.getElementById("hist-form").value = ""; renderHistory();
+  document.getElementById("hist-sort").value = "new"; document.getElementById("hist-form").value = ""; { const s2 = document.getElementById("hist-sort2"); if (s2) s2.value = ""; } window.__aiOnly = null; renderHistory();
 }
 function histSorted(rows) {
-  const how = document.getElementById("hist-sort").value;
+  const how = document.getElementById("hist-sort").value, how2 = (document.getElementById("hist-sort2") || {}).value || "";
+  if (window.__aiOnly) { const ai = window.__aiOnly; return rows.map(function (h, i) { return { h: h, i: i }; }).sort(function (a, b) { return (ai[a.h.sessionId] || 9e9) - (ai[b.h.sessionId] || 9e9) || a.i - b.i; }).map(function (x) { return x.h; }); }
   const rank = function (list, v) { const i = list.indexOf(v); return i === -1 ? list.length : i; };
   const cmp = {
     new: function (a, b) { return b.h.sentTs - a.h.sentTs; }, old: function (a, b) { return (a.h.sentTs || 9e15) - (b.h.sentTs || 9e15); },
@@ -1188,17 +1191,20 @@ function histSorted(rows) {
     tech: function (a, b) { const f = function (h) { return h.tech === "" || h.tech === undefined ? -1 : Number(h.tech); }; return f(b.h) - f(a.h); },
     comm: function (a, b) { const f = function (h) { return h.comm === "" || h.comm === undefined ? -1 : Number(h.comm); }; return f(b.h) - f(a.h); },
     decision: function (a, b) { const L = ["Move Ahead", "Needs Review", "Awaiting analysis", "Reject"]; return rank(L, a.h.decision || "Awaiting analysis") - rank(L, b.h.decision || "Awaiting analysis"); }
-  }[how] || function () { return 0; };
-  return rows.map(function (h, i) { return { h: h, i: i }; }).sort(function (a, b) { return cmp(a, b) || a.i - b.i; }).map(function (x) { return x.h; });
+  };
+  const zero = function () { return 0; }, cmp1 = cmp[how] || zero, cmp2 = (how2 && how2 !== how && cmp[how2]) || zero;
+  return rows.map(function (h, i) { return { h: h, i: i }; }).sort(function (a, b) { return cmp1(a, b) || cmp2(a, b) || a.i - b.i; }).map(function (x) { return x.h; });
 }
 function renderHistory() {
+  try { MS.sync(); } catch (e) {}
   const q = (document.getElementById("hist-q").value || "").trim().toLowerCase();
   const from = document.getElementById("hist-from").value ? new Date(document.getElementById("hist-from").value + "T00:00:00").getTime() : 0;
   const to = document.getElementById("hist-to").value ? new Date(document.getElementById("hist-to").value + "T23:59:59").getTime() : 0;
   const rows0 = HIST.filter(function (h) {
     if (q && [h.name, h.email, h.role, h.sessionId, h.sentBy, h.sheet ? Object.keys(h.sheet).map(function (k) { return h.sheet[k]; }).join(" ") : ""].join(" ").toLowerCase().indexOf(q) === -1) return false;
-    for (let i = 0; i < HIST_SELECTS.length; i++) { const v = document.getElementById(HIST_SELECTS[i][0]).value; if (v && HIST_SELECTS[i][2](h) !== v) return false; }
-    { const fv = document.getElementById("hist-form").value; if (fv && (fv === "yes") !== !!h.sheetMatched) return false; }
+    for (let i = 0; i < HIST_SELECTS.length; i++) { const v = msGet(HIST_SELECTS[i][0]); if (v.length && v.indexOf(HIST_SELECTS[i][2](h)) === -1) return false; }
+    if (window.__aiOnly && !window.__aiOnly[h.sessionId]) return false;
+    { const fv = msGet("hist-form"); if (fv.length === 1 && (fv[0] === "yes") !== !!h.sheetMatched) return false; }
     if ((from || to) && !h.sentTs) return false;
     if (from && h.sentTs < from) return false;
     if (to && h.sentTs > to) return false;
@@ -5043,10 +5049,10 @@ var HX = (function () {
 
   // ----- dashboard grid: one row per candidate, every column side by side, pick the columns you want -----
   var GC = { names: [], vis: {}, wide: true, loaded: false, search: "" };
-  var ESSENTIAL = /^(Form filled|Candidate|Role|Status|Decision|Communication|Technical|Average|Human interview|Human score|Risk|Files)$/;
+  var ESSENTIAL = /^(Form filled|Candidate|AI rank|AI verdict|AI reason|Role|Status|Decision|Communication|Technical|Average|Human interview|Human score|Risk|Files)$/;
   var DEFAULT_INTAKE = /mobile|phone|location|college|university|degree|graduation|notice|ctc|experience/i;
   var HIDE_DEFAULT = /^(Password|Set|Sent by|Questions|ID)$/;
-  var ORDER = ["Form filled", "Candidate", "Sent", "Role", "Status", "Decision", "Communication", "Technical", "Average", "Human interview", "Human score", "Risk", "Files", "ID", "Password", "Set", "Sent by", "Questions"];
+  var ORDER = ["Form filled", "Candidate", "AI rank", "AI verdict", "AI reason", "Sent", "Role", "Status", "Decision", "Communication", "Technical", "Average", "Human interview", "Human score", "Risk", "Files", "ID", "Password", "Set", "Sent by", "Questions"];
   var EXP = {};
   function loadPrefs() {
     if (GC.loaded) return; GC.loaded = true;
@@ -5118,7 +5124,7 @@ var HX = (function () {
     tbl.classList.add("hx-grid");
     var hr = tbl.querySelector("thead tr"), keys = META.headers || [];
     var baseNames = [].slice.call(hr.children).slice(1).map(function (t) { return t.textContent.trim(); });   // after the tick box
-    var all = ["Form filled"].concat(baseNames, ["Decision", "Communication", "Technical", "Average", "Human interview", "Human score"], keys);
+    var aiOn = !!window.__aiOnly, all = ["Form filled"].concat(baseNames, aiOn ? ["AI rank", "AI verdict", "AI reason"] : [], ["Decision", "Communication", "Technical", "Average", "Human interview", "Human score"], keys);
     var order = ORDER.filter(function (n) { return all.indexOf(n) !== -1; }).concat(all.filter(function (n) { return ORDER.indexOf(n) === -1; }));
     GC.names = order;
     var hasSheet = !!(META.status && META.status.ok);
@@ -5128,6 +5134,7 @@ var HX = (function () {
       var mk = function (txt) { var e = document.createElement(isHead ? "th" : "td"); e.textContent = txt; return e; };
       cellOf["Form filled"] = mk(isHead ? "Form filled" : "");
       cellOf["Decision"] = mk(isHead ? "Decision" : "");
+      if (aiOn) ["AI rank", "AI verdict", "AI reason"].forEach(function (n) { cellOf[n] = mk(isHead ? n : ""); });
       ["Communication", "Technical", "Average", "Human interview", "Human score"].forEach(function (n) { cellOf[n] = mk(isHead ? n : ""); });
       keys.forEach(function (k) { var e = mk(isHead ? k : (h && h.sheet ? (h.sheet[k] || "") : "")); if (isHead) e.title = k; else { e.className = "hx-c"; if (e.textContent.length > 30) e.title = e.textContent; } cellOf[k] = e; });
       return { cb: cb, cellOf: cellOf };
@@ -5158,6 +5165,12 @@ var HX = (function () {
       else ff.textContent = "-";
       var dec = h.status === "Completed" ? (h.decision || "Awaiting analysis") : "", dp = pill(dec); if (dp) c["Decision"].appendChild(dp); else c["Decision"].textContent = dec;
       var scs = scoreOf(h); [["Communication", scs.c], ["Technical", scs.t], ["Average", scs.a]].forEach(function (x) { var pp = scorePill(x[1]); if (pp) c[x[0]].appendChild(pp); });
+      if (aiOn && c["AI rank"]) {
+        var ax = AI[h.sessionId] || {}, vc = ax.verdict === "Shortlist" ? ["#14532D", "#86EFAC"] : ax.verdict === "Maybe" ? ["#78350F", "#FDE68A"] : ["#7F1D1D", "#FCA5A5"];
+        c["AI rank"].textContent = ax.rank ? "#" + ax.rank : "";
+        if (ax.verdict) { var vp = el("span", "display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;background:" + vc[0] + ";color:" + vc[1] + ";white-space:nowrap;", ax.verdict + " (fit " + ax.fit + ")"); c["AI verdict"].appendChild(vp); }
+        c["AI reason"].style.cssText += ";min-width:320px;white-space:normal;font-size:12px;"; c["AI reason"].textContent = (ax.reason || "") + (ax.concerns ? "  Concern: " + ax.concerns : "");
+      }
       try { if (window.HU) HU.cells(c, h); } catch (e) {}
       var sc = c["Status"]; if (sc) { var sp = pill(sc.textContent); if (sp) { sc.textContent = ""; sc.appendChild(sp); } }
       var rk = c["Risk"]; if (rk) { var rp = pill(rk.textContent); if (rp) { rk.textContent = ""; rk.appendChild(rp); } }
@@ -5225,48 +5238,52 @@ var HX = (function () {
   }
 
   // ----- AI shortlist -----
+  function aiOff() { window.__aiOnly = null; var o = document.getElementById("hx-ai"); if (o) o.remove(); }
   function aiOpen() {
-    var old = document.getElementById("hx-ai"); if (old) { old.remove(); return; }
+    var old = document.getElementById("hx-ai"); if (old) { old.remove(); if (window.__aiOnly) { window.__aiOnly = null; renderHistory(); } return; }
     var host = document.getElementById("hx-bar"); if (!host) return;
     function poolNow() { return count() >= 2 ? selected() : shown().slice(0, 40); }
     if (poolNow().length < 2) return;
-    // an inline panel under the toolbar (not a pop-up), so the prompt, the results and the candidate table are all on one screen
+    // an inline panel under the toolbar: the prompt goes here and the table below becomes the shortlist
     var card = el("div", "margin:8px 0;padding:12px 14px;border:1px solid #334155;border-radius:10px;background:#0F172A;color:#E2E8F0;font-family:system-ui,sans-serif;"); card.id = "hx-ai";
     var head = el("div", "display:flex;align-items:center;gap:10px;margin-bottom:6px;"); head.appendChild(el("div", "font-weight:700;font-size:15px;flex:1;", "AI shortlist"));
-    var x = el("button", "width:auto;margin:0;padding:4px 12px;font-size:12px;min-height:0;", "Close"); x.className = "secondary"; x.onclick = function () { card.remove(); }; head.appendChild(x); card.appendChild(head);
+    var x = el("button", "width:auto;margin:0;padding:4px 12px;font-size:12px;min-height:0;", "Close"); x.className = "secondary"; x.onclick = function () { card.remove(); if (window.__aiOnly) { window.__aiOnly = null; renderHistory(); } }; head.appendChild(x); card.appendChild(head);
     var desc = el("p", "font-size:13px;color:#CBD5E1;margin:0 0 6px;"); card.appendChild(desc);
-    function descNow() { var pl = poolNow(); desc.textContent = "Describe who you are looking for. The AI compares " + pl.length + " candidate(s) " + (count() >= 2 ? "you ticked" : "currently shown (up to 40)") + " using their interview scores, summary, integrity risk, resume and the details from your candidate Sheet."; }
+    function descNow() { var pl = poolNow(); desc.textContent = "Describe who you are looking for. The AI looks at " + pl.length + " candidate(s) " + (count() >= 2 ? "you ticked" : "currently shown (up to 40)") + " and the table below then shows only the shortlisted ones, best first, with the AI's reason in the table."; }
     descNow();
     var ta = el("textarea", "width:100%;box-sizing:border-box;min-height:64px;margin:6px 0;"); ta.placeholder = "e.g. Best 3 for Forward Deployed Engineer: strong communication, technical score above 6, low integrity risk, can join within 30 days";
     try { ta.value = localStorage.getItem("hxAiPrompt") || ""; } catch (e) {} card.appendChild(ta);
-    var go = el("button", "width:auto;margin:6px 10px 6px 0;", "Rank candidates"); card.appendChild(go);
+    var go = el("button", "width:auto;margin:6px 10px 6px 0;", "Shortlist"); card.appendChild(go);
     card.appendChild(el("span", "font-size:12px;color:#94A3B8;", "Names, emails, phone numbers and addresses are NOT sent to the AI; candidates go as C1, C2... It never sees gender, age, religion or similar details and is told not to guess them. It only recommends: you decide."));
-    var out = el("div", "margin-top:10px;"); card.appendChild(out);
+    var out = el("div", "margin-top:8px;font-size:13px;"); card.appendChild(out);
     host.parentNode.insertBefore(card, host.nextSibling); try { ta.focus(); } catch (e) {}
     go.onclick = async function () {
+      if (window.__aiOnly) { window.__aiOnly = null; renderHistory(); }       // rank from the full list again, not from the previous shortlist
       var pool = poolNow(); descNow();
       if (pool.length < 2) { say(card, "Show or tick at least 2 candidates first.", true); return; }
       go.disabled = true; go.textContent = "Thinking... (up to a minute)"; out.innerHTML = ""; var nt = card.querySelector(".hx-note"); if (nt) nt.textContent = "";
       try { localStorage.setItem("hxAiPrompt", ta.value); } catch (e) {}
       try {
         var r = await api({ action: "aiShortlist", key: recruiterKey(), sessionIds: pool.map(function (h) { return h.sessionId; }), prompt: ta.value });
-        r.ranking.forEach(function (x) { AI[x.sessionId] = x; });
-        var by = {}; HIST.forEach(function (h) { by[h.sessionId] = h; });
-        out.appendChild(el("div", "font-size:13px;margin-bottom:8px;", r.summary));
-        r.ranking.forEach(function (x) {
-          var h = by[x.sessionId] || {}, col = x.verdict === "Shortlist" ? "#86EFAC" : x.verdict === "Maybe" ? "#FDE68A" : "#FCA5A5";
-          var row = el("div", "padding:8px 0;border-top:1px solid #1E293B;font-size:13px;");
-          var t = el("div", "font-weight:700;"); t.appendChild(document.createTextNode("#" + x.rank + "  " + (h.name || x.sessionId) + "  "));
-          var v = el("span", "color:" + col + ";", x.verdict + " (fit " + x.fit + ")"); t.appendChild(v); row.appendChild(t);
-          row.appendChild(el("div", "color:#CBD5E1;", x.reason)); if (x.concerns) row.appendChild(el("div", "color:#FCA5A5;", "Concern: " + x.concerns));
-          out.appendChild(row);
-        });
-        var tick = el("button", "width:auto;margin:10px 8px 0 0;", "Tick the shortlisted"); tick.onclick = function () { SEL = {}; r.ranking.forEach(function (x) { if (x.verdict === "Shortlist") SEL[x.sessionId] = 1; }); renderHistory(); descNow(); };
-        var dl = el("button", "width:auto;margin:10px 0 0;", "Tick all & download ranking"); dl.className = "secondary"; dl.onclick = function () { SEL = {}; r.ranking.forEach(function (x) { SEL[x.sessionId] = 1; }); renderHistory(); csv(); descNow(); };
-        out.appendChild(tick); out.appendChild(dl); out.appendChild(el("div", "font-size:11px;color:#94A3B8;margin-top:8px;", r.note + " Model: " + r.model));
-        try { out.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) {}
+        function human(t) { return String(t || "").replace(/\bC(\d+)\b/g, function (m, n) { var h = pool[Number(n) - 1]; return h ? h.name : m; }); }
+        r.ranking.forEach(function (x) { x.reason = human(x.reason); x.concerns = human(x.concerns); AI[x.sessionId] = x; });
+        var keep = r.ranking.filter(function (x) { return x.verdict === "Shortlist"; }), what = "shortlisted";
+        if (!keep.length) { keep = r.ranking.filter(function (x) { return x.verdict === "Maybe"; }); what = "possible (none was a clear shortlist)"; }
+        var map = {}; keep.sort(function (a, b) { return a.rank - b.rank; }).forEach(function (x) { map[x.sessionId] = x.rank; });
+        if (keep.length) { window.__aiOnly = map; renderHistory(); }
+        var line = el("div", "margin-bottom:6px;");
+        line.appendChild(el("b", "", keep.length ? "The AI " + what + " " + keep.length + " of " + pool.length + " candidates. They are shown in the table below, best first." : "The AI did not shortlist anyone from these " + pool.length + " candidates."));
+        out.appendChild(line); if (r.summary) out.appendChild(el("div", "color:#CBD5E1;margin-bottom:6px;", human(r.summary)));
+        var bt = el("div", "display:flex;flex-wrap:wrap;gap:8px;");
+        function sb(txt, fn, sec) { var b2 = el("button", "width:auto;margin:0;padding:5px 12px;font-size:12px;min-height:0;", txt); if (sec) b2.className = "secondary"; b2.onclick = fn; bt.appendChild(b2); }
+        if (keep.length) {
+          sb("Tick these candidates", function () { SEL = {}; keep.forEach(function (x) { SEL[x.sessionId] = 1; }); renderHistory(); descNow(); });
+          sb("Download this shortlist (CSV)", function () { SEL = {}; keep.forEach(function (x) { SEL[x.sessionId] = 1; }); renderHistory(); csv(); descNow(); }, true);
+        }
+        sb("Show all candidates again", function () { window.__aiOnly = null; renderHistory(); out.innerHTML = ""; descNow(); }, true);
+        out.appendChild(bt); out.appendChild(el("div", "font-size:11px;color:#94A3B8;margin-top:6px;", (r.note || "") + " Model: " + r.model));
       } catch (e) { say(card, e.message, true); }
-      go.disabled = false; go.textContent = "Rank candidates";
+      go.disabled = false; go.textContent = "Shortlist";
     };
   }
 
@@ -5678,6 +5695,69 @@ var HU = (function () {
     if (R) card.appendChild(el("div", "font-size:13px;color:#FDE68A;margin-top:6px;", "A recording is running now."));
   }
   return { menu: menu, cells: cells, view: view, openList: openList, _state: function () { return R; } };
+})();
+/* ---------- History: filters that take several choices, and a second sort ---------- */
+var MS = (function () {
+  var IDS = ["hist-role", "hist-status", "hist-decision", "hist-risk", "hist-set", "hist-by", "hist-form"], UI = {}, cssDone = false;
+  function $(id) { return document.getElementById(id); }
+  function el(tag, css, txt) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
+  function css() {
+    if (cssDone) return; cssDone = true;
+    var st = document.createElement("style");
+    st.textContent = ".hx-ms{position:relative;max-width:220px}.hx-ms>button:hover,.hx-ms>button:focus,.hx-ms>button:active{background:#fff;color:#0F172A;outline:2px solid #BFDBFE}.hx-ms>button{width:100%;margin:0;min-height:0;padding:8px 10px;background:#fff;color:#0F172A;border:1px solid #CBD5E1;border-radius:8px;font-weight:400;font-size:14px;text-align:left;display:flex;justify-content:space-between;gap:6px;cursor:pointer;box-shadow:none}" +
+      ".hx-ms>button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hx-ms-p{position:absolute;left:0;top:100%;margin-top:2px;min-width:100%;width:max-content;max-width:320px;max-height:280px;overflow:auto;background:#fff;border:1px solid #CBD5E1;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:900;padding:4px}" +
+      ".hx-ms-p label{display:flex;align-items:center;gap:8px;padding:5px 8px;margin:0;font-size:13px;color:#0F172A;font-weight:400;text-transform:none;letter-spacing:0;cursor:pointer;border-radius:6px}.hx-ms-p label:hover{background:#F1F5F9}.hx-ms-p input{width:auto;margin:0}" +
+      ".hx-ms-p .hx-ms-clear{display:block;width:100%;margin:0 0 4px;padding:5px 8px;min-height:0;font-size:12px;background:#F1F5F9;color:#0F172A;border:0;border-radius:6px;text-align:left;box-shadow:none}";
+    document.head.appendChild(st);
+  }
+  function labelOf(sel) {
+    var v = [].slice.call(sel.options).filter(function (o) { return o.selected && o.value; }).map(function (o) { return o.text; });
+    return !v.length ? "All" : v.length <= 2 ? v.join(", ") : v.length + " selected";
+  }
+  function make(id) {
+    var sel = $(id); if (!sel) return null; css();
+    sel.multiple = true; sel.style.display = "none";
+    var wrap = el("div", ""); wrap.className = "hx-ms"; wrap.id = id + "-ms";
+    var btn = el("button", ""); btn.type = "button"; btn.setAttribute("aria-haspopup", "true"); btn.setAttribute("aria-expanded", "false");
+    var tx = el("span", "", "All"), caret = el("span", "color:#64748B;", "\u25BE"); btn.appendChild(tx); btn.appendChild(caret);
+    var pnl = el("div", "display:none;"); pnl.className = "hx-ms-p";
+    wrap.appendChild(btn); wrap.appendChild(pnl); sel.parentNode.insertBefore(wrap, sel.nextSibling);
+    function setOpen(o) { pnl.style.display = o ? "block" : "none"; btn.setAttribute("aria-expanded", o ? "true" : "false"); }
+    btn.onclick = function (e) { e.stopPropagation(); var o = pnl.style.display === "none"; Object.keys(UI).forEach(function (k) { UI[k].close(); }); setOpen(o); };
+    pnl.addEventListener("click", function (e) { e.stopPropagation(); });
+    UI[id] = { sel: sel, btn: btn, tx: tx, pnl: pnl, sig: null, close: function () { setOpen(false); } };
+    return UI[id];
+  }
+  function refresh(id) {
+    var u = UI[id] || make(id); if (!u) return;
+    var sel = u.sel, sig = [].slice.call(sel.options).map(function (o) { return o.value; }).join("\u0001");
+    if (sig !== u.sig) {
+      u.sig = sig; u.pnl.innerHTML = "";
+      var clr = el("button", "", "Clear (show all)"); clr.type = "button"; clr.className = "hx-ms-clear";
+      clr.onclick = function () { [].slice.call(sel.options).forEach(function (o) { o.selected = false; }); renderHistory(); };
+      u.pnl.appendChild(clr);
+      [].slice.call(sel.options).forEach(function (o) {
+        if (!o.value) return;
+        var lb = el("label", ""), cb = document.createElement("input"); cb.type = "checkbox"; cb.value = o.value;
+        cb.onchange = function () { o.selected = cb.checked; renderHistory(); };
+        lb.appendChild(cb); lb.appendChild(document.createTextNode(o.text)); u.pnl.appendChild(lb);
+      });
+    }
+    var on = {}; [].slice.call(sel.options).forEach(function (o) { if (o.selected && o.value) on[o.value] = 1; });
+    [].slice.call(u.pnl.querySelectorAll("input")).forEach(function (cb) { cb.checked = !!on[cb.value]; });
+    u.tx.textContent = labelOf(sel);
+  }
+  function sortSync() {
+    var a = $("hist-sort"), b = $("hist-sort2"); if (!a || !b) return;
+    if (b.options.length !== a.options.length + 1) {
+      var cur = b.value; b.innerHTML = ""; var n = document.createElement("option"); n.value = ""; n.textContent = "(none)"; b.appendChild(n);
+      [].slice.call(a.options).forEach(function (o) { var c = document.createElement("option"); c.value = o.value; c.textContent = o.textContent; b.appendChild(c); });
+      b.value = cur;
+    }
+  }
+  function sync() { IDS.forEach(refresh); sortSync(); }
+  document.addEventListener("click", function () { Object.keys(UI).forEach(function (k) { UI[k].close(); }); });
+  return { sync: sync };
 })();
 
 /* ---------- fixed question set per job ---------- */
