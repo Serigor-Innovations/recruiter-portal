@@ -1085,7 +1085,7 @@ let lastWarningAt = 0;
 let faceApiReady = false;
 let consecutiveNoFace = 0;
 let consecutiveMultiFace = 0;
-const CHUNK_SIZE_BYTES = 3 * 1024 * 1024;
+const CHUNK_SIZE_BYTES = 6 * 1024 * 1024;
 
 function isConfigured(role) {
   return !!(role && role.agentId && String(role.agentId).indexOf("PASTE_") !== 0);
@@ -4736,7 +4736,7 @@ function qbExtWarn() {
 
 /* ---------- in-portal viewer for the interview video and ID photo (recruiter sign-in required) ---------- */
 // when a report link is open (window.__shareCtx), files are fetched with the link's session key instead of a recruiter sign-in
-function pvReq(x) { if (window.__pvHuman) { delete x.sessionId; x.action = "hiGetFile"; x.hid = window.__pvHuman; x.key = recruiterKey(); return x; } var c = window.__shareCtx; x.action = c ? "shGetFile" : "getPortalFile"; if (c) x.skey = c.skey; else x.key = recruiterKey(); return x; }
+function pvReq(x) { if (window.__pvHuman) { delete x.sessionId; x.action = "hiGetFile"; x.hid = window.__pvHuman; x.key = recruiterKey(); x.wantFid = true; return x; } var c = window.__shareCtx; x.action = c ? "shGetFile" : "getPortalFile"; if (c) x.skey = c.skey; else { x.key = recruiterKey(); x.wantFid = true; } return x; }
 var PV = (function () {
   var CH = 6 * 1048576, T = null;
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -4824,7 +4824,7 @@ var PV = (function () {
     return true;
   }
   async function open(kind, sid, name) {
-    close(); var human = kind === "hvideo"; if (human) kind = "video"; window.__pvHuman = human ? sid : "";
+    close(); var human = kind === "hvideo", origKind = kind; if (human) kind = "video"; window.__pvHuman = human ? sid : "";
     var t = T = { abort: false, url: "", sid: sid };
     var what = kind === "id" ? "ID photo" : "Interview video";
     var wrap = el("div", "position:fixed;inset:0;z-index:30000;background:rgba(2,6,23,.88);display:flex;align-items:center;justify-content:center;padding:16px;");
@@ -4843,6 +4843,21 @@ var PV = (function () {
       var meta = await api(pvReq({ sessionId: sid, kind: kind, meta: true }));
       if (t.abort) return;
       if (!meta.size) throw new Error("The file is empty.");
+      if (kind === "video" && meta.fid && !window.__shareCtx) {
+        // Fast player: Google Drive's own player (no bytes pass through the portal). Needs a Google account that can open the file.
+        var fb = el("button", "width:auto;margin:0;padding:6px 14px;", ""); fb.className = "secondary"; head.insertBefore(fb, dl);
+        var fastPref = false; try { fastPref = localStorage.getItem("pvFast") === "1"; } catch (e0) {}
+        if (fastPref) {
+          fb.textContent = "Use standard player"; fb.onclick = function () { try { localStorage.setItem("pvFast", "0"); } catch (e1) {} open(origKind, sid, name); };
+          body.innerHTML = "";
+          var fr = document.createElement("iframe"); fr.src = "https://drive.google.com/file/d/" + encodeURIComponent(meta.fid) + "/preview"; fr.allow = "autoplay; fullscreen"; fr.setAttribute("allowfullscreen", ""); fr.title = "Interview video";
+          fr.style.cssText = "width:100%;height:68vh;border:0;border-radius:8px;background:#000;"; body.appendChild(fr);
+          body.appendChild(el("div", "font-size:12px;color:#94A3B8;margin-top:8px;", "Playing from Google Drive (fast). This needs a Google account that has access to the file. If you see 'You need access' or 'still processing', click 'Use standard player'."));
+          dl.disabled = false; dl.onclick = function () { window.open("https://drive.google.com/uc?export=download&id=" + encodeURIComponent(meta.fid), "_blank", "noopener"); };
+          return;
+        }
+        fb.textContent = "Fast player (Google Drive)"; fb.title = "Plays at once from Google Drive if your Google account can open the file"; fb.onclick = function () { try { localStorage.setItem("pvFast", "1"); } catch (e2) {} open(origKind, sid, name); };
+      }
       if (kind === "video" && meta.size > 1572864 && await streamVideo(t, meta, body, msg, dl)) return;
       var n = Math.ceil(meta.size / CH), parts = new Array(n), next = 0, got = 0;
       async function worker() {
@@ -5385,7 +5400,7 @@ var HX = (function () {
 
 /* ---------- human interview (recruiter + manager + candidate, e.g. Teams in a browser tab): record, transcript, AI summary ---------- */
 var HU = (function () {
-  var CH = 3 * 1048576, R = null;           // R = the recording in progress
+  var CH = 6 * 1048576, R = null;           // R = the recording in progress
   function el(tag, css, txt) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (txt !== undefined && txt !== null) e.textContent = txt; return e; }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function modal(title, width) {
