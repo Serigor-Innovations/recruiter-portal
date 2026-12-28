@@ -491,7 +491,7 @@
       <div><label for="hist-to">Sent to</label><input type="date" id="hist-to" onchange="renderHistory()"></div>
       <div><label for="hist-sort">Sort by</label><select id="hist-sort" onchange="renderHistory()">
         <option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Candidate A&ndash;Z</option><option value="nameZ">Candidate Z&ndash;A</option>
-        <option value="role">Role A&ndash;Z</option><option value="status">Status (completed first)</option><option value="risk">Integrity risk (high first)</option><option value="decision">Decision (move ahead first)</option><option value="avg">Average score (highest first)</option><option value="tech">Technical score (highest first)</option><option value="comm">Communication score (highest first)</option></select></div>
+        <option value="role">Role A&ndash;Z</option><option value="status">Status (completed first)</option><option value="risk">Integrity risk (high first)</option><option value="decision">Decision (move ahead first)</option><option value="avg">Average score (highest first)</option><option value="tech">Technical score (highest first)</option><option value="comm">Communication score (highest first)</option><option value="jdfit">JD fit score (highest first)</option></select></div>
       <div><label for="hist-sort2">Then by</label><select id="hist-sort2" onchange="renderHistory()"><option value="">(none)</option></select></div>
       <button class="secondary" style="width:auto;margin:0;padding:6px 12px;font-size:12px;min-height:0;" onclick="histClear()">Clear filters</button>
     </div>
@@ -563,6 +563,13 @@
         <div class="jd-tools"><button class="secondary" onclick="saveTypedJD()">Save JD text for this role</button><button class="secondary" id="jd-del-btn" onclick="deleteSavedJD()" style="display:none;">Remove saved JD (text and link)</button></div>
       </details>
     </details>
+
+    <div id="jdfit-box" style="margin:10px 0;padding:10px 12px;border:1px solid #CBD5E1;border-radius:8px;background:#F8FAFC;">
+      <label for="jdfit-on" style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;font-weight:600;color:#0F172A;font-size:13px;">
+        <input type="checkbox" id="jdfit-on" style="width:auto;margin-top:2px;">
+        <span>Also judge each candidate's answers against this job description<br><span style="font-weight:400;color:#475569;">An AI gives a JD fit score out of 10 from the answers. It also counts in the Move Ahead / Reject decision (it must be above 5). Needs the JD text above. Leave unticked for the normal interview.</span></span>
+      </label>
+    </div>
 
     <div id="key-wrap" class="hidden">
       <label>Recruiter Key</label>
@@ -1192,6 +1199,7 @@ function histSorted(rows) {
     comm: function (a, b) { const f = function (h) { return h.comm === "" || h.comm === undefined ? -1 : Number(h.comm); }; return f(b.h) - f(a.h); },
     decision: function (a, b) { const L = ["Move Ahead", "Needs Review", "Awaiting analysis", "Reject"]; return rank(L, a.h.decision || "Awaiting analysis") - rank(L, b.h.decision || "Awaiting analysis"); }
   };
+  cmp.jdfit = function (a, b) { const f = function (h) { return h.jdFit === "" || h.jdFit === undefined || h.jdFit === null ? -1 : Number(h.jdFit); }; return f(b.h) - f(a.h); };
   const zero = function () { return 0; }, cmp1 = cmp[how] || zero, cmp2 = (how2 && how2 !== how && cmp[how2]) || zero;
   return rows.map(function (h, i) { return { h: h, i: i }; }).sort(function (a, b) { return cmp1(a, b) || cmp2(a, b) || a.i - b.i; }).map(function (x) { return x.h; });
 }
@@ -1421,6 +1429,7 @@ async function openBank() {
   if (!isConfigured(role)) { showGenerateError("The ElevenLabs agent ID hasn't been added yet: paste it into QB_AGENT_ID near the top of this page's script."); return; }
   if (!name) { showGenerateError("Please enter the candidate's full name."); return; }
   if (!recEmail) { showGenerateError("Please enter your email so you're notified when the candidate finishes."); return; }
+  if (jdFitMissingJd()) { showGenerateError(JDFIT_NEEDS_JD); return; }
 
   const btn = document.getElementById("open-bank-btn");
   btn.disabled = true; btn.textContent = "Loading question bank...";
@@ -1710,6 +1719,7 @@ async function confirmSelection() {
   const btn = document.getElementById("qb-confirm");
   btn.disabled = true; btn.textContent = "Generating...";
   try {
+    if (jdFitOn() && !String(qbPending.jd || "").trim()) throw new Error(JDFIT_NEEDS_JD);
     const picked = qbSelected.map(qbById);
     const questions = picked.map(function (q) { return fuOut(q.text.trim()); });
     if (questions.some(function (t) { return !t; })) throw new Error("One of the selected questions is empty. Fill it in or cut it.");
@@ -1724,7 +1734,7 @@ async function confirmSelection() {
       candidateName: qbPending.name,
       candidateEmail: qbPending.candEmail,
       recruiterEmail: qbPending.recEmail,
-      jd: qbPending.jd, resume: qbPending.resume,
+      jd: qbPending.jd, resume: qbPending.resume, jdFit: jdFitOn(),
       questions: questions
     });
     let savedNote = "";
@@ -2319,6 +2329,9 @@ function copyPlain(text, btn) {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(function () {});
 }
 
+function jdFitOn() { const e = document.getElementById("jdfit-on"); return !!(e && e.checked); }
+function jdFitMissingJd() { return jdFitOn() && !String((currentJdInfo() || {}).text || "").trim(); }
+const JDFIT_NEEDS_JD = "The job-fit check needs the job description text. Paste or upload the JD above, or untick the box.";
 async function bulkCreate() {
   if (bulk.created || !bulk.rows.length) return;
   bulkError("");
@@ -2326,13 +2339,14 @@ async function bulkCreate() {
   const empty = bulk.rows.find(function (r) { return r.questions.some(function (q) { return !q.text.trim(); }); });
   if (empty) { bulkError("A question for " + empty.name + " is empty. Fill it in or re-roll."); return; }
   if (ADV.on && !advCheckBeforeCreate()) return;
+  if (jdFitMissingJd()) { bulkError(JDFIT_NEEDS_JD); return; }
   const btn = document.getElementById("bulk-create-btn");
   btn.disabled = true; btn.textContent = "Creating...";
   try {
     const data = await api({
       action: "createQBSessionsBulk", key: recruiterKey(), role: bulk.slug, roleLabel: role.label, passPrefix: passPrefixFor(bulk.slug),
       recruiterEmail: document.getElementById("rec-email").value.trim(),
-      jd: currentJdInfo().text,
+      jd: currentJdInfo().text, jdFit: jdFitOn(),
       mode: (bulk.fixed || bulk.advShared) ? "fixed" : "random", advanced: !!ADV.on, link: roleLink(bulk.slug),
       candidates: bulk.rows.map(function (r) { return { name: r.name, email: r.email, resume: r.resume || "", resumeQs: r.questions.filter(function (q) { return q.resume; }).length, questions: r.questions.map(function (q) { return fuOut(q.text.trim()); }) }; })
     });
@@ -5064,10 +5078,10 @@ var HX = (function () {
 
   // ----- dashboard grid: one row per candidate, every column side by side, pick the columns you want -----
   var GC = { names: [], vis: {}, wide: true, loaded: false, search: "" };
-  var ESSENTIAL = /^(Form filled|Candidate|AI rank|AI verdict|AI reason|Role|Status|Decision|Communication|Technical|Average|Human interview|Human score|Risk|Files)$/;
+  var ESSENTIAL = /^(Form filled|Candidate|AI rank|AI verdict|AI reason|Role|Status|Decision|Communication|Technical|Average|JD fit|Human interview|Human score|Risk|Files)$/;
   var DEFAULT_INTAKE = /mobile|phone|location|college|university|degree|graduation|notice|ctc|experience/i;
   var HIDE_DEFAULT = /^(Password|Set|Sent by|Questions|ID)$/;
-  var ORDER = ["Form filled", "Candidate", "AI rank", "AI verdict", "AI reason", "Sent", "Role", "Status", "Decision", "Communication", "Technical", "Average", "Human interview", "Human score", "Risk", "Files", "ID", "Password", "Set", "Sent by", "Questions"];
+  var ORDER = ["Form filled", "Candidate", "AI rank", "AI verdict", "AI reason", "Sent", "Role", "Status", "Decision", "Communication", "Technical", "Average", "JD fit", "Human interview", "Human score", "Risk", "Files", "ID", "Password", "Set", "Sent by", "Questions"];
   var EXP = {};
   function loadPrefs() {
     if (GC.loaded) return; GC.loaded = true;
@@ -5139,7 +5153,7 @@ var HX = (function () {
     tbl.classList.add("hx-grid");
     var hr = tbl.querySelector("thead tr"), keys = META.headers || [];
     var baseNames = [].slice.call(hr.children).slice(1).map(function (t) { return t.textContent.trim(); });   // after the tick box
-    var aiOn = !!window.__aiOnly, all = ["Form filled"].concat(baseNames, aiOn ? ["AI rank", "AI verdict", "AI reason"] : [], ["Decision", "Communication", "Technical", "Average", "Human interview", "Human score"], keys);
+    var aiOn = !!window.__aiOnly, all = ["Form filled"].concat(baseNames, aiOn ? ["AI rank", "AI verdict", "AI reason"] : [], ["Decision", "Communication", "Technical", "Average", "JD fit", "Human interview", "Human score"], keys);
     var order = ORDER.filter(function (n) { return all.indexOf(n) !== -1; }).concat(all.filter(function (n) { return ORDER.indexOf(n) === -1; }));
     GC.names = order;
     var hasSheet = !!(META.status && META.status.ok);
@@ -5150,7 +5164,7 @@ var HX = (function () {
       cellOf["Form filled"] = mk(isHead ? "Form filled" : "");
       cellOf["Decision"] = mk(isHead ? "Decision" : "");
       if (aiOn) ["AI rank", "AI verdict", "AI reason"].forEach(function (n) { cellOf[n] = mk(isHead ? n : ""); });
-      ["Communication", "Technical", "Average", "Human interview", "Human score"].forEach(function (n) { cellOf[n] = mk(isHead ? n : ""); });
+      ["Communication", "Technical", "Average", "JD fit", "Human interview", "Human score"].forEach(function (n) { cellOf[n] = mk(isHead ? n : ""); });
       keys.forEach(function (k) { var e = mk(isHead ? k : (h && h.sheet ? (h.sheet[k] || "") : "")); if (isHead) e.title = k; else { e.className = "hx-c"; if (e.textContent.length > 30) e.title = e.textContent; } cellOf[k] = e; });
       return { cb: cb, cellOf: cellOf };
     }
@@ -5180,6 +5194,7 @@ var HX = (function () {
       else ff.textContent = "-";
       var dec = h.status === "Completed" ? (h.decision || "Awaiting analysis") : "", dp = pill(dec); if (dp) c["Decision"].appendChild(dp); else c["Decision"].textContent = dec;
       var scs = scoreOf(h); [["Communication", scs.c], ["Technical", scs.t], ["Average", scs.a]].forEach(function (x) { var pp = scorePill(x[1]); if (pp) c[x[0]].appendChild(pp); });
+      { var jv = h.jdFit === "" || h.jdFit === undefined || h.jdFit === null ? null : Number(h.jdFit), jp = scorePill(jv); if (jp) { jp.title = "Job-description fit, out of 10 (AI, from the candidate's answers). Above 5 counts as a pass."; c["JD fit"].appendChild(jp); } else if (h.jdOn) { c["JD fit"].textContent = "pending"; c["JD fit"].style.color = "#64748B"; } }
       if (aiOn && c["AI rank"]) {
         var ax = AI[h.sessionId] || {}, vc = ax.verdict === "Shortlist" ? ["#14532D", "#86EFAC"] : ax.verdict === "Maybe" ? ["#78350F", "#FDE68A"] : ["#7F1D1D", "#FCA5A5"];
         c["AI rank"].textContent = ax.rank ? "#" + ax.rank : "";
@@ -5243,11 +5258,11 @@ var HX = (function () {
   }
   function csv() {
     var rows = selected(), keys = META.headers || [];
-    var head = ["Candidate", "Email", "Role", "Sent On", "Status", "Decision", "Communication score", "Technical score", "Average score", "Human interview score", "Human interview leaning", "Integrity Risk"].concat(keys).concat(["AI rank", "AI fit", "AI verdict", "AI reason", "AI concerns"]);
+    var head = ["Candidate", "Email", "Role", "Sent On", "Status", "Decision", "Communication score", "Technical score", "Average score", "JD fit score", "Human interview score", "Human interview leaning", "Integrity Risk"].concat(keys).concat(["AI rank", "AI fit", "AI verdict", "AI reason", "AI concerns"]);
     var lines = [head.join(",")];
     rows.forEach(function (h) {
       var a = AI[h.sessionId] || {};
-      var sc2 = scoreOf(h); lines.push([h.name, h.email, h.role, h.sentOn, h.status, h.decision, sc2.c === null ? "" : sc2.c, sc2.t === null ? "" : sc2.t, sc2.a === null ? "" : sc2.a, h.human && h.human.overall !== "" ? h.human.overall : "", h.human ? h.human.leaning : "", h.risk].concat(keys.map(function (k) { return h.sheet ? h.sheet[k] || "" : ""; })).concat([a.rank || "", a.fit === undefined ? "" : a.fit, a.verdict || "", a.reason || "", a.concerns || ""]).map(csvCell).join(","));
+      var sc2 = scoreOf(h); lines.push([h.name, h.email, h.role, h.sentOn, h.status, h.decision, sc2.c === null ? "" : sc2.c, sc2.t === null ? "" : sc2.t, sc2.a === null ? "" : sc2.a, h.jdFit === undefined || h.jdFit === null ? "" : h.jdFit, h.human && h.human.overall !== "" ? h.human.overall : "", h.human ? h.human.leaning : "", h.risk].concat(keys.map(function (k) { return h.sheet ? h.sheet[k] || "" : ""; })).concat([a.rank || "", a.fit === undefined ? "" : a.fit, a.verdict || "", a.reason || "", a.concerns || ""]).map(csvCell).join(","));
     });
     downloadBlob(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }), "candidate-report.csv");
   }
@@ -6074,6 +6089,7 @@ function resultNode(d, hRow) {
   chips.appendChild(resChip("Decision", dec, /move ahead|pass|shortlist|recommend/.test(dl) ? "good" : /reject|fail/.test(dl) ? "bad" : "mid"));
   if (d.commScore !== null && d.commScore !== undefined) chips.appendChild(resChip("Communication", d.commScore + "/10"));
   if (d.techScore !== null && d.techScore !== undefined) chips.appendChild(resChip("Technical", d.techScore + "/10"));
+  if (d.jdFit !== null && d.jdFit !== undefined && d.jdFit !== "") chips.appendChild(resChip("JD fit", d.jdFit + "/10", Number(d.jdFit) > 5 ? "good" : "bad"));
   if (d.integrityRisk) chips.appendChild(resChip("Integrity risk", d.integrityRisk, d.integrityRisk === "Low" ? "good" : d.integrityRisk === "High" ? "bad" : "mid"));
   root.appendChild(chips);
   if (!d.hasAnalysis) { const n = document.createElement("div"); n.className = "res-t"; n.textContent = "The recording is in, but the analysis has not arrived yet. Refresh in a minute."; root.appendChild(n); }
@@ -6081,6 +6097,7 @@ function resultNode(d, hRow) {
   resSection(root, "Interview summary", d.summary);
   resSection(root, "Communication", d.commReason);
   resSection(root, "Technical", d.techReason);
+  resSection(root, "JD fit (answers vs the job description)", d.jdFitReason);
   resSection(root, "Integrity checks (a person decides)", (d.integrityNotes || "") + (d.cheatFlags ? "\nBrowser flags: " + d.cheatFlags : ""));
   resSection(root, "Proctoring log", d.proctoring);
   resSection(root, "Questions asked", d.questions);
